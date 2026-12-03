@@ -1,4 +1,4 @@
-import { publicPageAlternates } from '@/lib/i18n/config';
+import { getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
 
 export const metadata = {
   title: 'About Navorika – Free Online Tools & Calculators',
@@ -6,7 +6,7 @@ export const metadata = {
   keywords: 'about, free online tools, client-side computing, privacy-first tools, no data uploads, free calculators, PDF tools online',
   alternates: {
     canonical: 'https://navorika.com/about',
-    languages: publicPageAlternates('/about'),
+    ...(getIndexablePublicPageAlternates('/about') ? { languages: getIndexablePublicPageAlternates('/about') } : {}),
   },
   openGraph: {
     title: 'About Navorika – Free Online Tools & Calculators',

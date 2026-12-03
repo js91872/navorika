@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { Menu, X, Sun, Moon } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Logo from '@/components/ui/Logo';
-import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 import type { Locale } from '@/lib/i18n/config';
 import type { Dictionary } from '@/lib/i18n/dictionaries';
 import styles from '@/components/Navbar.module.css';
@@ -138,9 +137,8 @@ export default function LocalizedNavbar({ locale, dictionary: d }: LocalizedNavb
             })}
           </nav>
 
-          {/* Right side controls: Language switcher, Theme toggle, Hamburger menu */}
+          {/* Right side controls: Theme toggle, Hamburger menu */}
           <div className="flex shrink-0 items-center gap-0 sm:gap-2">
-            <LanguageSwitcher locale={locale} label={d.ui.language} />
 
             <button
               type="button"

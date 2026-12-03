@@ -23,13 +23,13 @@ export interface CatalogTool extends Tool {
 }
 
 const CATEGORIES = [
-  { id: 'all', label: 'All Tools' },
+  { id: 'all', label: 'All Core Tools' },
+  { id: 'cad', label: 'CAD & CorelDRAW' },
+  { id: 'print', label: 'Print & Prepress' },
   { id: 'pdf', label: 'PDF Tools' },
-  { id: 'image', label: 'Image Tools' },
-  { id: 'calculator', label: 'Calculators' },
-  { id: 'converter', label: 'Converters' },
-  { id: 'audio', label: 'Audio Tools' },
+  { id: 'image', label: 'Image & Vector' },
   { id: 'developer', label: 'Developer' },
+  { id: 'audio', label: 'Audio' },
   { id: 'construction', label: 'Construction' },
 ] as const;
 
@@ -68,12 +68,12 @@ export default function HomeToolCatalog({ tools }: { tools: CatalogTool[] }) {
       list = list.filter((tool) => {
         const cat = tool.category.toLowerCase();
         const slug = tool.slug.toLowerCase();
+        if (selectedCategory === 'cad') return slug.includes('cdr') || slug.includes('coreldraw') || slug.includes('step-') || slug.includes('dxf');
+        if (selectedCategory === 'print') return slug.includes('cmyk') || slug.includes('bleed') || slug.includes('print') || slug.includes('ppi');
         if (selectedCategory === 'pdf') return cat === 'pdf-tools' || slug.includes('pdf');
-        if (selectedCategory === 'image') return cat === 'image-tools' || slug.includes('image') || slug.includes('jpg') || slug.includes('png') || slug.includes('webp');
-        if (selectedCategory === 'calculator') return cat.includes('calculator') || slug.includes('calculator');
-        if (selectedCategory === 'converter') return slug.includes('converter') || slug.includes('-to-');
-        if (selectedCategory === 'audio') return slug.includes('audio') || slug.includes('sound') || slug.includes('speaker') || slug.includes('mp3');
-        if (selectedCategory === 'developer') return cat === 'developer-tools' || slug.includes('json') || slug.includes('yaml') || slug.includes('jwt') || slug.includes('regex');
+        if (selectedCategory === 'image') return cat === 'image-tools' || slug.includes('image') || slug.includes('jpg') || slug.includes('png') || slug.includes('webp') || slug.includes('svg');
+        if (selectedCategory === 'audio') return slug.includes('audio') || slug.includes('mp3') || slug.includes('wav') || slug.includes('mov') || slug.includes('webm');
+        if (selectedCategory === 'developer') return cat === 'developer-tools' && !slug.includes('cdr') && !slug.includes('coreldraw') && !slug.includes('step-') && !slug.includes('audio') && !slug.includes('mp3');
         if (selectedCategory === 'construction') return cat === 'construction-calculators';
         return true;
       });

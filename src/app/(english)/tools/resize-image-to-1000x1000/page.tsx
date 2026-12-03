@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import ResizeImage1000x1000Tool from "@/components/tools/ResizeImage1000x1000Tool";
-import { languageAlternates } from "@/lib/i18n/config";
+import { getIndexableLanguageAlternates, getToolIndexability } from "@/lib/seo/indexability";
 
 const title =
   "1000x1000 Image Converter – Resize Image to 1000×1000 Online";
@@ -10,13 +10,16 @@ const title =
 const description =
   "Use this 1000x1000 image converter to resize any compatible photo to exactly 1000×1000 pixels. Crop, fit, or stretch it and download as JPG, PNG, or WebP.";
 
+const resize1000Languages = getIndexableLanguageAlternates("resize-image-to-1000x1000");
+
 export const metadata: Metadata = {
   title,
   description,
   alternates: {
     canonical: "https://navorika.com/tools/resize-image-to-1000x1000",
-    languages: languageAlternates("resize-image-to-1000x1000"),
+    ...(resize1000Languages ? { languages: resize1000Languages } : {}),
   },
+  robots: getToolIndexability("resize-image-to-1000x1000").robots,
   openGraph: {
     title,
     description,
@@ -267,6 +270,15 @@ export default function ResizeImage1000x1000Page() {
                 </li>
               ))}
             </ol>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-bold text-slate-950">
+              Technical specifications &amp; marketplace compatibility
+            </h2>
+            <p className="mt-3 text-slate-600 leading-7">
+              This converter outputs an exact 1000 × 1000 pixel square (1:1 aspect ratio, 1.0 megapixel) processed 100% locally via browser HTML5 Canvas. Export PNG when lossless graphics or sharp product text matter, JPG for compact marketplace thumbnails, or WebP for lightweight storefront delivery.
+            </p>
           </section>
 
           <section>

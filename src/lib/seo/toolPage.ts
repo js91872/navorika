@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { isTranslatedTool, languageAlternates } from '@/lib/i18n/config';
+import { isTranslatedTool } from '@/lib/i18n/config';
+import { getIndexableLanguageAlternates, getToolIndexability } from '@/lib/seo/indexability';
 
 export interface ToolPageContent {
   slug: string;
@@ -18,6 +19,8 @@ export interface ToolPageContent {
   steps: string[];
   interpretation: string[];
   examples?: { title: string; input: string; result: string; note?: string }[];
+  specifications?: { label: string; value: string }[];
+  troubleshooting?: { issue: string; solution: string }[];
   limitations: string[];
   faqs: { question: string; answer: string }[];
   relatedTools: { slug: string; name: string }[];
@@ -29,6 +32,10 @@ const baseUrl = 'https://navorika.com';
 export function createToolMetadata(tool: ToolPageContent, canonicalOverride?: string): Metadata {
   const url = `${baseUrl}/tools/${tool.slug}`;
   const canonicalUrl = canonicalOverride || url;
+  const indexability = getToolIndexability(tool.slug);
+  const languages = isTranslatedTool(tool.slug)
+    ? getIndexableLanguageAlternates(tool.slug)
+    : undefined;
 
   return {
     title: tool.name,
@@ -36,11 +43,12 @@ export function createToolMetadata(tool: ToolPageContent, canonicalOverride?: st
     keywords: tool.longTailKeywords,
     alternates: {
       canonical: canonicalOverride ?? url, // canonical: url
-      ...(isTranslatedTool(tool.slug) ? { languages: languageAlternates(tool.slug) } : {}),
+      ...(languages ? { languages } : {}),
     },
+    robots: indexability.robots,
     openGraph: {
       type: 'website',
-      url,
+      url: canonicalUrl,
       title: tool.name,
       description: tool.description,
       siteName: 'Navorika',

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { SubToolSEO } from '@/data/financeMeta';
 import { budgetSubTools, investmentSubTools, loanSubTools, savingsSubTools, taxSubTools, wealthSubTools } from '@/data/financeMeta';
+import { getRouteIndexability } from '@/lib/seo/indexability';
 
 export const financeSuites: Record<string, Record<string, SubToolSEO>> = {
   'cashflow-budget-architect': budgetSubTools,
@@ -18,13 +19,15 @@ export function createFinanceSuiteMetadata(suite: string, suboption: string, noI
   const canonical = (suite === 'loan-amortization-suite' && suboption === 'emi-calculator')
     ? 'https://navorika.com/tools/loan-emi-calculator'
     : url;
+  const policyRobots = getRouteIndexability(`/tools/${suite}/${suboption}`).robots;
+  const robots = noIndex ? { index: false, follow: true } : policyRobots;
   return {
     title: tool.title,
     description: tool.description,
     keywords: tool.keywords,
     alternates: { canonical },
     openGraph: { type: 'website', url, title: tool.title, description: tool.description, siteName: 'Navorika' },
-    robots: noIndex ? { index: false, follow: true } : undefined,
+    robots,
   };
 }
 

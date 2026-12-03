@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getGuideIndexability } from '@/lib/seo/indexability';
 
 const canonical = 'https://navorika.com/guides/google-pixel-vs-iphone';
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
   description: 'Google Pixel vs iPhone compared: cameras, AI, battery, privacy, updates, switching costs and value. Includes a practical buyer checklist.',
   keywords: ['google pixel vs iphone', 'pixel vs iphone', 'google pixel vs iphone 17', 'pixel vs iphone camera', 'google pixel vs iphone which is better'],
   alternates: { canonical },
+  robots: getGuideIndexability('google-pixel-vs-iphone').robots,
   openGraph: { type: 'article', url: canonical, title: 'Google Pixel vs iPhone: Which Should You Buy?', description: 'A practical, source-backed comparison of Pixel and iPhone for everyday buyers.', siteName: 'Navorika' },
 };
 const sources = [

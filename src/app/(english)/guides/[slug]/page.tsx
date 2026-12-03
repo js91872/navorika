@@ -11,6 +11,7 @@ import { getGuideMetadata, guidesMetadata } from '@/lib/guidesMetadata';
 import { getGuideSources } from '@/lib/guideSources';
 import { guideRelations } from '@/lib/guideRelations';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
+import { getGuideIndexability, getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
 import { getToolIcon } from '@/lib/toolIcons';
 import katex from 'katex';
 import ICloudStoragePlanner from '@/components/guides/ICloudStoragePlanner';
@@ -28,16 +29,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const guide = getGuideMetadata((await params).slug);
   if (!guide) return { title: 'Guide Not Found', robots: { index: false, follow: false } };
   const url = `${baseUrl}/guides/${guide.slug}`;
-  const guideLanguages = Object.fromEntries((['en', ...locales] as Language[]).map((language) => [
-    language,
-    language === 'en' ? url : `${baseUrl}/${language}/guides/${guide.slug}`,
-  ]));
-  guideLanguages['x-default'] = url;
+  const indexability = getGuideIndexability(guide.slug);
+  const guideLanguages = guide.slug === 'webp-to-png-guide'
+    ? getIndexablePublicPageAlternates('/guides/webp-to-png-guide')
+    : undefined;
   return {
     title: guide.title,
     description: guide.description,
     keywords: guide.keywords,
-    alternates: { canonical: url, ...(guide.slug === 'webp-to-png-guide' ? { languages: guideLanguages } : {}) },
+    alternates: { canonical: url, ...(guideLanguages ? { languages: guideLanguages } : {}) },
+    robots: indexability.robots,
     authors: [{ name: guide.author, url: baseUrl }],
     category: guide.category,
     openGraph: { type: 'article', url, title: guide.title, description: guide.description, siteName: 'Navorika', publishedTime: guide.datePublished, modifiedTime: guide.dateModified, authors: [baseUrl], images: [{ url: guide.featuredImage.src, width: guide.featuredImage.width, height: guide.featuredImage.height, alt: guide.featuredImage.alt }] },

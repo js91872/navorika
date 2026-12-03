@@ -54,6 +54,41 @@ export const cadToolPages: Record<string, ToolPageContent> = {
         body: 'Unlike tools that only export a flat 2D screenshot or static drawing sheet, Navorika generates a genuine 3D PDF with embedded interactive geometry that can be rotated, panned, and inspected in 3D in compatible desktop viewers.',
       },
     ],
+    examples: [
+      {
+        title: 'AP214 / AP242 Mechanical Bracket (.step)',
+        input: '1.8 MB ISO 10303-21 AP214 STEP solid part (1 solid, 64 faces)',
+        result: 'Interactive PRC 3D PDF with computed bounding box and centered orbit camera',
+        note: 'Opens in Adobe Acrobat Reader desktop for full 360-degree rotation, pan, and zoom.',
+      },
+      {
+        title: 'Multi-Solid Subassembly (.stp)',
+        input: '6.4 MB AP203 STEP assembly exported from SolidWorks or Fusion',
+        result: 'Unified 3D PDF mesh combining all positioned solids into one rotatable scene',
+        note: 'Positioned components remain correctly located in 3D space, though individual part-tree toggling and PMI callouts are omitted in V1.',
+      },
+    ],
+    specifications: [
+      { label: 'Accepted Formats', value: 'ISO 10303-21 ASCII STEP (.step, .stp) including AP203, AP214, and AP242 B-rep geometry' },
+      { label: 'Upload & Resource Limits', value: 'Maximum 25 MB upload; isolated temporary server workspace deleted after each conversion' },
+      { label: 'Geometry Engine', value: 'Open CASCADE Technology (STEPControl_Reader + BRepMesh_IncrementalMesh) + Asymptote PRC compiler' },
+      { label: 'Output Specification', value: 'PDF with embedded interactive /Subtype/3D PRC mesh annotation (requires PRC-capable desktop viewer)' },
+      { label: 'Assembly & Data Scope', value: 'Transfers all root solids and positioned subassemblies into unified mesh; omits PMI, GD&T, shaders, and feature trees' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'The downloaded PDF looks blank or does not rotate in Chrome, Edge, or Firefox',
+        solution: 'Built-in browser PDF engines (PDF.js / PDFium) only render 2D PDF streams and ignore PRC 3D annotations. Download the PDF and open it in Adobe Acrobat Reader desktop (Windows or macOS) with 3D content enabled.',
+      },
+      {
+        issue: 'Upload rejected for missing ISO-10303-21 header',
+        solution: 'Only ASCII Part 21 STEP files starting with ISO-10303-21 and HEADER; are supported. Binary STEP/STP variants, compressed ZIPs, or renamed STL/IGES/SLDPRT files cannot be parsed—re-export as STEP AP214 or AP203 from your CAD system.',
+      },
+      {
+        issue: 'STEP transfer produced an empty shape or missing surfaces',
+        solution: 'Verify that your CAD export includes solid bodies or stitched surfaces (not solely wireframe sketches, construction points, or empty assembly containers) before exporting.',
+      },
+    ],
     steps: [
       'Select or drop a 3D CAD model with a .step or .stp file extension (up to 25 MB).',
       'The server validates the ISO 10303-21 header and transfers root entities in an isolated sandbox.',

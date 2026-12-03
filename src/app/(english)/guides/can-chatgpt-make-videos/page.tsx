@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import AIVideoPromptGenerator from '@/components/tools/AIVideoPromptGenerator';
+import { getGuideIndexability } from '@/lib/seo/indexability';
 
 const url = 'https://navorika.com/guides/can-chatgpt-make-videos';
 const image = 'https://navorika.com/guides/can-chatgpt-make-videos/opengraph-image';
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   description: 'Can ChatGPT make videos from text or images? See what works, follow a complete example, compare workflows, and use our free AI video prompt generator.',
   keywords: ['can chatgpt make videos','can chatgpt make ai videos','can chatgpt make videos from images','chatgpt video generator','make video using chatgpt'],
   alternates: {canonical: url},
-  robots: {index:true, follow:true, googleBot:{'max-image-preview':'large'}},
+  robots: getGuideIndexability('can-chatgpt-make-videos').robots,
   openGraph: {title,description:'A practical, illustrated workflow for making AI videos with ChatGPT-assisted scripts and prompts.',url,type:'article',images:[{url:image,width:1200,height:630,alt:'AI video storyboard and video preview with a creative production workspace'}]},
   twitter: {card:'summary_large_image',title,images:[image]}
 };

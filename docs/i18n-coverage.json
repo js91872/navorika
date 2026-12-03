@@ -22,12 +22,12 @@
     "pendingGuideTranslations": 567,
     "pendingTrustTranslations": 0,
     "candidateCounts": {
-      "jsxText": 4810,
-      "visibleAttribute": 429,
-      "semanticCopy": 13147,
-      "reviewLiteral": 51243
+      "jsxText": 4867,
+      "visibleAttribute": 431,
+      "semanticCopy": 13370,
+      "reviewLiteral": 52201
     },
-    "candidateCopyWords": 384238
+    "candidateCopyWords": 385856
   },
   "tools": [
     {
@@ -9778,6 +9778,12 @@
       "routeTemplate": "/guides/shopify-profit-margin-calculator",
       "status": "pending",
       "localizedSource": "src/app/[locale]/guides/shopify-profit-margin-calculator/page.tsx"
+    },
+    {
+      "source": "src/app/(english)/hubs/cad-print-vector/page.tsx",
+      "routeTemplate": "/hubs/cad-print-vector",
+      "status": "pending",
+      "localizedSource": "src/app/[locale]/hubs/cad-print-vector/page.tsx"
     },
     {
       "source": "src/app/(english)/hubs/finance/page.tsx",

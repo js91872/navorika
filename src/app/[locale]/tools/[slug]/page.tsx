@@ -6,8 +6,9 @@ import { Shield } from 'lucide-react';
 import LocalizedTools from '@/components/i18n/LocalizedTools';
 import BidiText from '@/components/i18n/BidiText';
 import { getDictionary } from '@/lib/i18n/dictionaries';
-import { isLocale, isTranslatedTool, languageAlternates, localizedPath, translatedTools } from '@/lib/i18n/config';
+import { isLocale, isTranslatedTool, languageNames, localizedPath, translatedTools } from '@/lib/i18n/config';
 import { hasIndexableLocalizedToolCopy, type LocalizedToolCopy } from '@/lib/i18n/contentDepth';
+import { getIndexableLanguageAlternates, getLocalizedToolIndexability, getProtectedLocalizedLocalesForTool } from '@/lib/seo/indexability';
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
@@ -36,13 +37,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const d = await getDictionary(locale);
   const tool = d.tools[slug];
   const url = `https://navorika.com${localizedPath(locale, slug)}`;
+  const indexability = getLocalizedToolIndexability(locale, slug);
+  const languages = indexability.indexable ? getIndexableLanguageAlternates(slug) : undefined;
   return {
     title: tool.title,
     description: tool.description,
-    alternates: { canonical: url, languages: languageAlternates(slug) },
+    alternates: { canonical: url, ...(languages ? { languages } : {}) },
     openGraph: { title: tool.title, description: tool.description, url, siteName: 'Navorika', type: 'website' },
     twitter: { card: 'summary', title: tool.title, description: tool.description },
-    robots: { index: true, follow: true },
+    robots: indexability.robots,
   };
 }
 
@@ -53,6 +56,7 @@ export default async function LocalizedToolPage({ params }: Props) {
   const tool = d.tools[slug];
   const richTool = tool as typeof tool & LocalizedToolCopy;
   const hasRichCopy = hasIndexableLocalizedToolCopy(tool);
+  const protectedLocales = getProtectedLocalizedLocalesForTool(slug);
   const url = `https://navorika.com${localizedPath(locale, slug)}`;
   const schema = {
     '@context': 'https://schema.org',
@@ -148,6 +152,37 @@ export default async function LocalizedToolPage({ params }: Props) {
       )}
 
       <PageHelp path={`/${locale}/tools/${slug}`} />
+
+      {protectedLocales.length > 0 && (
+        <section aria-label={d.ui.language} className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-2">
+            {d.ui.language}
+          </p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Link
+              href={`/tools/${slug}`}
+              hrefLang="en"
+              className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-semibold hover:border-[#e5322d] hover:text-[#e5322d] transition-colors"
+            >
+              {languageNames.en}
+            </Link>
+            {protectedLocales.map((loc) => (
+              <Link
+                key={loc}
+                href={localizedPath(loc, slug)}
+                hrefLang={loc}
+                className={`rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+                  loc === locale
+                    ? 'border-[#e5322d]/40 bg-[#fff1f1] dark:bg-[#e5322d]/10 text-[#e5322d]'
+                    : 'border-[var(--border)] hover:border-[#e5322d] hover:text-[#e5322d]'
+                }`}
+              >
+                {languageNames[loc]}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Related Tools */}
       <section className="mt-10">

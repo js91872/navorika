@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
@@ -9,22 +9,50 @@ import sharp from 'sharp';
 const base = process.env.I18N_BASE_URL || 'http://127.0.0.1:3117';
 const locales = process.env.LOCALES ? process.env.LOCALES.split(',') : ['fr', 'it', 'pt', 'es', 'ar', 'ru', 'de'];
 
-// Programmatically reconcile enabled tool inventory from actual config
+// Programmatically reconcile enabled tool inventory & centralized SEO indexability policy
 const configText = readFileSync('src/lib/i18n/config.ts', 'utf8');
 const match = configText.match(/export const translatedTools = \[([\s\S]*?)\] as const;/);
 const slugs = match ? match[1].match(/'([^']+)'/g).map((s) => s.replace(/'/g, '')) : [];
 const dictionaries = Object.fromEntries(locales.map((locale) => [locale, JSON.parse(readFileSync(`src/lib/i18n/dictionaries/${locale}.json`, 'utf8'))]));
-const sitemapSource = readFileSync('src/app/sitemap.ts', 'utf8');
-const reviewSource = readFileSync('src/lib/seo/toolReview.ts', 'utf8');
-const readSet = (source, declaration) => {
-  const block = source.match(new RegExp(String.raw`${declaration} = new Set\(\[([\s\S]*?)\]\);`))?.[1] || '';
-  return new Set(Array.from(block.matchAll(/'([^']+)'/g), (item) => item[1]));
-};
-const nonSitemapEnglishSlugs = new Set([
-  ...readSet(sitemapSource, 'financeSuiteRoots'),
-  ...readSet(sitemapSource, 'nonCanonicalToolSlugs'),
-  ...readSet(reviewSource, 'export const toolsUnderReview'),
-]);
+
+const policySnapshot = JSON.parse(
+  execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      `
+      import {
+        PROTECTED_LOCALIZED_TOOL_PATHS,
+        TRUST_SLUGS,
+        getToolIndexability,
+        getProtectedLocalizedLocalesForTool,
+      } from './src/lib/seo/indexability.ts';
+      import { translatedTools } from './src/lib/i18n/config.ts';
+      const englishTools = Object.fromEntries(
+        translatedTools.map((slug) => {
+          const idx = getToolIndexability(slug);
+          return [slug, {
+            indexable: idx.indexable,
+            includeInSitemap: idx.inSitemap,
+            protectedLocales: getProtectedLocalizedLocalesForTool(slug),
+          }];
+        })
+      );
+      process.stdout.write(JSON.stringify({
+        protectedLocalizedPaths: [...PROTECTED_LOCALIZED_TOOL_PATHS],
+        trustSlugs: [...TRUST_SLUGS],
+        englishTools,
+      }));
+      `,
+    ],
+    { encoding: 'utf8' },
+  ),
+);
+const protectedLocalizedSet = new Set(policySnapshot.protectedLocalizedPaths);
+const englishToolPolicy = policySnapshot.englishTools;
 
 let server, browser;
 let serverOutput = '';
@@ -92,9 +120,10 @@ try {
         const altEls = Array.from(doc.querySelectorAll('link[rel="alternate"][hreflang], link[rel="alternate"][hrefLang]'));
         const alternates = Object.fromEntries(altEls.map((e) => [e.getAttribute('hreflang') || e.getAttribute('hrefLang'), e.getAttribute('href')]));
         const copy = doc.body.cloneNode(true);
-        copy.querySelectorAll('pre, code, script, style, details').forEach((element) => element.remove());
+        copy.querySelectorAll('pre, code, script, style, details, section:has(a[hreflang])').forEach((element) => element.remove());
         const schema = doc.querySelector('script[type="application/ld+json"]')?.textContent || null;
-        const enHref = doc.querySelector('header details a[hreflang="en"]')?.getAttribute('href') || '';
+        const enHref = doc.querySelector('main a[hreflang="en"]')?.getAttribute('href') || '';
+        const headerDetailsCount = doc.querySelectorAll('header details').length;
         const privacy = doc.querySelector('footer a[href="/privacy"]')?.textContent || '';
         const h1 = doc.querySelector('h1')?.textContent || '';
         const hasMain = doc.querySelectorAll('main').length === 1;
@@ -108,6 +137,7 @@ try {
           robots,
           alternates,
           altCount: altEls.length,
+          headerDetailsCount,
           pageCopy: copy.textContent,
           footerPrivacy: privacy,
           schema,
@@ -118,23 +148,33 @@ try {
       assert.equal(data.lang, locale);
       assert.equal(data.dir, locale === 'ar' ? 'rtl' : 'ltr');
       assert.ok(data.hasMain, path);
+      assert.equal(data.headerDetailsCount, 0, `Global language dropdown removed on ${path}`);
       assert.equal(data.h1, slug ? d.tools[slug].title : d.ui.title);
       assert.equal(data.canonical, `https://navorika.com${path}`);
-      assert.equal(data.altCount, 9, path);
       const english = `https://navorika.com${slug ? `/tools/${slug}` : '/'}`;
-      assert.equal(new URL(data.alternates.en).href, new URL(english).href);
-      assert.equal(new URL(data.alternates['x-default']).href, new URL(english).href);
-      for (const alternate of locales) {
-        assert.equal(data.alternates[alternate], `https://navorika.com/${alternate}${slug ? `/tools/${slug}` : ''}`);
+      const isProtectedLocalized = Boolean(slug && protectedLocalizedSet.has(path));
+      if (isProtectedLocalized) {
+        const expectedLocales = englishToolPolicy[slug]?.protectedLocales || [];
+        assert.equal(data.robots, 'index, follow', `Protected localized indexing status: ${path}`);
+        assert.equal(data.altCount, expectedLocales.length + 2, `Alternates count on ${path}`);
+        assert.equal(new URL(data.alternates.en).href, new URL(english).href);
+        assert.equal(new URL(data.alternates['x-default']).href, new URL(english).href);
+        for (const alternate of expectedLocales) {
+          assert.equal(data.alternates[alternate], `https://navorika.com/${alternate}/tools/${slug}`);
+        }
+        assert.equal(data.enHref, `/tools/${slug}`, `Contextual English link on ${path}`);
+      } else {
+        const hasProtectedLocales = Boolean(slug && (englishToolPolicy[slug]?.protectedLocales?.length || 0) > 0);
+        assert.equal(data.robots, 'noindex, follow', `Non-protected localized robots: ${path}`);
+        assert.equal(data.altCount, 0, `No hreflang alternates on noindexed ${path}`);
+        assert.equal(data.enHref, hasProtectedLocales ? `/tools/${slug}` : '', `Contextual English link on ${path}`);
       }
-      assert.equal(data.robots, 'index, follow', `Localized indexing status: ${path}`);
       assert.doesNotMatch(data.pageCopy, /\b(?:row-reverse|column-reverse|flex-start|flex-end|space-between|space-around|space-evenly|nowrap|wrap-reverse|English|inch|padding|layout|justify-content|align-items)\b/i, `Untranslated interface text: ${path}`);
       assert.ok(data.footerPrivacy.includes(d.ui.englishName));
       if (slug) {
         const schemaObj = JSON.parse(data.schema);
         assert.equal(schemaObj.inLanguage, locale);
         assert.equal(schemaObj.url, `https://navorika.com${path}`);
-        assert.equal(data.enHref, `/tools/${slug}`);
       }
       assert.ok(!data.overflow, `Horizontal overflow: ${path}`);
       if (!slug || locale === 'ar' || slugs.indexOf(slug) % 20 === 0) {
@@ -1182,61 +1222,60 @@ try {
     await visitEn(slug ? `/tools/${slug}` : '/');
     const data = await englishPage.evaluate(() => {
       const html = document.documentElement;
-      const el = document.querySelector('link[hreflang="fr"], link[hrefLang="fr"]');
+      const altEls = Array.from(document.querySelectorAll('link[rel="alternate"][hreflang], link[rel="alternate"][hrefLang]'));
+      const altMap = Object.fromEntries(altEls.map((e) => [e.getAttribute('hreflang') || e.getAttribute('hrefLang'), e.getAttribute('href')]));
       const overflow = html.scrollWidth > window.innerWidth + 1;
-      return { lang: html.getAttribute('lang'), frHref: el ? el.getAttribute('href') : null, overflow };
+      const robots = document.querySelector('meta[name="robots"]')?.getAttribute('content') || '';
+      return { lang: html.getAttribute('lang'), altMap, altCount: altEls.length, overflow, robots };
     });
     assert.equal(data.lang, 'en');
     assert.ok(!data.overflow, `English ${slug || 'home'} desktop overflow`);
-    if (!data.frHref) throw new Error(`Missing hreflang fr on English page for slug: ${slug}`);
-    assert.equal(data.frHref, `https://navorika.com/fr${slug ? `/tools/${slug}` : ''}`);
+    if (slug) {
+      const expectedLocales = englishToolPolicy[slug]?.protectedLocales || [];
+      if (expectedLocales.length > 0) {
+        assert.equal(data.altCount, expectedLocales.length + 2, `Alternates count on English ${slug}`);
+        assert.equal(data.altMap.en, `https://navorika.com/tools/${slug}`);
+        assert.equal(data.altMap['x-default'], `https://navorika.com/tools/${slug}`);
+        for (const loc of expectedLocales) {
+          assert.equal(data.altMap[loc], `https://navorika.com/${loc}/tools/${slug}`);
+        }
+      } else {
+        assert.equal(data.altCount, 0, `No non-indexable hreflang alternates on English ${slug}`);
+      }
+      assert.equal(data.robots, englishToolPolicy[slug]?.indexable ? 'index, follow' : 'noindex, follow', `English robots on ${slug}`);
+    } else {
+      assert.equal(data.robots, 'index, follow', 'Homepage robots');
+    }
     if (!slug || slugs.indexOf(slug) % 20 === 0) {
       await englishPage.setViewportSize({ width: 390, height: 844 });
       await noOverflowEn(`English ${slug || 'home'} mobile`);
       await englishPage.setViewportSize({ width: 1440, height: 1000 });
     }
   }
-  // Language selection stays available without opening the mobile menu.
+  // Mobile header controls remain accessible without global language dropdown.
   for (const width of [320, 360, 390, 640]) {
     await englishPage.setViewportSize({ width, height: 844 });
     await englishPage.mouse.move(0, 0);
-    const language = englishPage.locator('summary[aria-label="Language: English"]');
-    await language.waitFor({ state: 'visible' });
-    const controls = [language, englishPage.getByRole('button', { name: 'Search tools' }), englishPage.getByRole('button', { name: 'Toggle theme' }), englishPage.getByRole('button', { name: 'Toggle menu' })];
+    assert.equal(await englishPage.locator('header summary[aria-label="Language: English"]').count(), 0, 'Global language switcher removed');
+    const controls = [englishPage.getByRole('button', { name: 'Search tools' }), englishPage.getByRole('button', { name: 'Toggle theme' }), englishPage.getByRole('button', { name: 'Toggle menu' })];
     const boxes = await Promise.all(controls.map((control) => control.boundingBox()));
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i];
       assert.ok(box && box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width, `Mobile control outside viewport at ${width}`);
       if (i) assert.ok(box.x >= boxes[i - 1].x + boxes[i - 1].width - 1, `Overlapping controls at ${width}`);
     }
-    await language.click();
-    await englishPage.locator('details a[hreflang="fr"]').waitFor({ state: 'visible' });
-    await noOverflowEn(`Open language menu at ${width}`);
-    await englishPage.mouse.click(8, 700);
-    assert.equal(await englishPage.locator('details').first().getAttribute('open'), null, 'Outside tap dismisses language menu');
-    await language.click();
-    await englishPage.keyboard.press('Escape');
-    assert.equal(await englishPage.locator('details').first().getAttribute('open'), null, 'Escape dismisses language menu');
-    await language.focus();
-    await englishPage.keyboard.press('Enter');
-    await englishPage.locator('details a[hreflang="fr"]').waitFor({ state: 'visible' });
-    await englishPage.keyboard.press('Escape');
-    assert.equal(await language.evaluate((element) => element === document.activeElement), true, 'Escape restores trigger focus');
     await englishPage.getByRole('button', { name: 'Toggle menu' }).click();
-    assert.equal(await englishPage.locator('summary[aria-label="Language: English"]').count(), 1);
+    await englishPage.getByRole('navigation', { name: 'Mobile navigation' }).waitFor({ state: 'visible' });
     await englishPage.getByRole('button', { name: 'Toggle menu' }).click();
     await noOverflowEn(`Mobile navigation at ${width}`);
   }
-  await visitEn('/tools/print-bleed-calculator');
-  await englishPage.locator('details').first().click();
-  await englishPage.locator('details a[hreflang="ar"]').click();
-  await englishPage.waitForURL(`${base}/ar/tools/print-bleed-calculator`);
-  assert.equal(await englishPage.locator('html').getAttribute('dir'), 'rtl');
-  await englishPage.locator('details').first().click();
-  await englishPage.locator('details a[hreflang="en"]').click();
-  await englishPage.waitForURL(`${base}/tools/print-bleed-calculator`);
+  await visitEn('/tools/pdf-to-cdr-converter');
+  await englishPage.locator('main a[hreflang="ru"][href="/ru/tools/pdf-to-cdr-converter"]').click();
+  await englishPage.waitForURL(`${base}/ru/tools/pdf-to-cdr-converter`);
+  assert.equal(await englishPage.locator('html').getAttribute('lang'), 'ru');
+  await englishPage.locator('main a[hreflang="en"][href="/tools/pdf-to-cdr-converter"]').click();
+  await englishPage.waitForURL(`${base}/tools/pdf-to-cdr-converter`);
   assert.equal(await englishPage.locator('html').getAttribute('lang'), 'en');
-  assert.notEqual(await englishPage.locator('html').getAttribute('dir'), 'rtl');
   for (const path of ['/xx', '/fr/tools/not-a-tool', '/fr/not-a-page', '/ar/tools/image-dpi-converter', '/en']) {
     assert.equal((await context.request.get(`${base}${path}`)).status(), 404, path);
   }
@@ -1265,29 +1304,17 @@ try {
     const h1Text = (await englishPage.locator('h1').textContent() || '').trim();
     assert.ok(h1Text.length > 0, `H1 text exists on ${pagePath}`);
 
-    // 3. Canonical URL
+    // 3. Canonical URL & Indexability policy
     const expectedCanonical = `https://navorika.com${pagePath}`;
     const canonical = await englishPage.locator('link[rel="canonical"]').getAttribute('href');
     assert.equal(canonical, expectedCanonical, `Canonical URL on ${pagePath}`);
 
-    // 4. Exact reciprocal alternates across English and all seven translated languages
-    const altLinks = await englishPage.locator('link[rel="alternate"][hreflang]').all();
-    assert.ok(altLinks.length >= locales.length + 1, `Alternates count on ${pagePath}`);
-    const altEntries = await Promise.all(altLinks.map(async (el) => [
-      await el.getAttribute('hreflang'),
-      await el.getAttribute('href'),
-    ]));
-    const altMap = Object.fromEntries(altEntries);
+    const robotsContent = await englishPage.locator('meta[name="robots"]').getAttribute('content');
+    assert.equal(robotsContent, isEnglish ? 'index, follow' : 'noindex, follow', `Robots on ${pagePath}`);
 
-    assert.equal(altMap['en'], `https://navorika.com/${pageName}`, `Exact hreflang en alternate on ${pagePath}`);
-    assert.equal(altMap['x-default'], `https://navorika.com/${pageName}`, `Exact hreflang x-default alternate on ${pagePath}`);
-    for (const loc of locales) {
-      assert.equal(
-        altMap[loc],
-        `https://navorika.com/${loc}/${pageName}`,
-        `Exact hreflang ${loc} alternate on ${pagePath}`
-      );
-    }
+    // 4. Hreflang alternates stripped when localized variants are non-indexable
+    const altLinks = await englishPage.locator('link[rel="alternate"][hreflang]').all();
+    assert.equal(altLinks.length, 0, `No non-indexable hreflang alternates on ${pagePath}`);
 
     // 5. Footer destinations
     const footerLinks = await englishPage.locator('footer a').all();
@@ -1339,15 +1366,18 @@ try {
   const sitemapXml = await (await context.request.get(`${base}/sitemap.xml`)).text();
   const sitemapUrls = new Set(Array.from(sitemapXml.matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]));
   for (const slug of slugs) {
-    const shouldInclude = !nonSitemapEnglishSlugs.has(slug);
-    assert.equal(sitemapUrls.has(`https://navorika.com/tools/${slug}`), shouldInclude, `English sitemap canonical status for ${slug}`);
+    const shouldInclude = Boolean(englishToolPolicy[slug]?.includeInSitemap);
+    assert.equal(sitemapUrls.has(`https://navorika.com/tools/${slug}`), shouldInclude, `English sitemap inclusion status for ${slug}`);
   }
   for (const pageName of trustSlugs) assert.ok(sitemapUrls.has(`https://navorika.com/${pageName}`));
   for (const locale of locales) {
     for (const slug of slugs) {
-      assert.ok(sitemapUrls.has(`https://navorika.com/${locale}/tools/${slug}`), `Localized sitemap inclusion for ${locale}/${slug}`);
+      const expectedInSitemap = protectedLocalizedSet.has(`/${locale}/tools/${slug}`);
+      assert.equal(sitemapUrls.has(`https://navorika.com/${locale}/tools/${slug}`), expectedInSitemap, `Localized sitemap inclusion for ${locale}/${slug}`);
     }
-    for (const pageName of trustSlugs) assert.ok(sitemapUrls.has(`https://navorika.com/${locale}/${pageName}`));
+    for (const pageName of trustSlugs) {
+      assert.equal(sitemapUrls.has(`https://navorika.com/${locale}/${pageName}`), false, `Noindex localized trust page excluded: ${locale}/${pageName}`);
+    }
   }
   if (process.env.I18N_SCREENSHOT_DIR) {
     mkdirSync(process.env.I18N_SCREENSHOT_DIR, { recursive: true });

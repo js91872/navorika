@@ -104,6 +104,7 @@ test('moving English routes into a route group preserves every existing public p
     'guides/is-claude-better-than-chatgpt/page.tsx',
     'guides/mac-vs-pc/page.tsx',
     'guides/shopify-profit-margin-calculator/page.tsx',
+    'hubs/cad-print-vector/page.tsx',
     'tools/3d-print-time-calculator/page.tsx',
     'tools/3d-printer-filament-calculator/page.tsx',
     'tools/3d-printing-cost-calculator/page.tsx',

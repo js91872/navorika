@@ -9,6 +9,8 @@ import { toolsUnderReview } from '@/lib/seo/toolReview';
 import { toolUx } from '@/data/toolUx';
 import { buildWorkflowItems } from '@/lib/toolWorkflow';
 import SafeAdSlot from '@/components/seo/SafeAdSlot';
+import { languageNames } from '@/lib/i18n/config';
+import { getProtectedLocalizedLocalesForTool, getToolIndexability } from '@/lib/seo/indexability';
 
 export default function ToolPageContent({ tool, supplementalOnly = false }: { tool: ToolContent; supplementalOnly?: boolean }) {
   const guides = [...new Set(tool.relatedGuides)].flatMap((slug) => {
@@ -17,6 +19,8 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
   });
   const cluster = getClusterForTool(tool.slug);
   const toolkits = getToolkitsForTool(tool.slug);
+  const protectedLocales = getProtectedLocalizedLocalesForTool(tool.slug);
+  const currentIndexable = getToolIndexability(tool.slug).indexable;
   const useWithTools = buildWorkflowItems(
     tool.slug,
     complementaryTools[tool.slug] ?? [],
@@ -25,7 +29,7 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
   );
   const workflowSlugs = new Set(useWithTools.map(({ slug }) => slug));
   const relatedTools = getRelatedTools(tool.slug, 10, tool.relatedTools.map(({ slug }) => slug))
-    .filter(({ slug }) => slug !== tool.slug && !workflowSlugs.has(slug) && !toolsUnderReview.has(slug))
+    .filter(({ slug }) => slug !== tool.slug && !workflowSlugs.has(slug) && !toolsUnderReview.has(slug) && (!currentIndexable || getToolIndexability(slug).indexable))
     .slice(0, 6);
 
   return (
@@ -118,6 +122,34 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
         </ul>
       </section>
 
+      {tool.specifications && tool.specifications.length > 0 && (
+        <section aria-labelledby={`${tool.slug}-specs`}>
+          <h2 id={`${tool.slug}-specs`} className="text-xl sm:text-2xl font-bold text-[#18181b] dark:text-white">Technical specifications</h2>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            {tool.specifications.map(({ label, value }) => (
+              <div key={label} className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-4 shadow-xs">
+                <dt className="text-xs font-bold uppercase tracking-wider text-[#e5322d]">{label}</dt>
+                <dd className="mt-1 text-xs sm:text-sm leading-relaxed text-[#18181b] dark:text-[#f4f4f5]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {tool.troubleshooting && tool.troubleshooting.length > 0 && (
+        <section aria-labelledby={`${tool.slug}-troubleshooting`}>
+          <h2 id={`${tool.slug}-troubleshooting`} className="text-xl sm:text-2xl font-bold text-[#18181b] dark:text-white">Troubleshooting common issues</h2>
+          <div className="mt-3 space-y-3">
+            {tool.troubleshooting.map(({ issue, solution }) => (
+              <div key={issue} className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-4 shadow-xs">
+                <h3 className="text-sm font-bold text-[#18181b] dark:text-white">{issue}</h3>
+                <p className="mt-1.5 text-xs sm:text-sm leading-relaxed text-[#5b5b63] dark:text-[#a1a1aa]">{solution}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       </>}
 
       {(cluster || toolkits.length > 0) && (
@@ -186,6 +218,29 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
                   <p className="mt-1 text-xs text-[#5b5b63] dark:text-[#a1a1aa] line-clamp-2 leading-relaxed">{guide.description}</p>
                 </div>
                 <span className="mt-3 pt-2 border-t border-[#e4e4e8] dark:border-[#27272a]/60 text-[11px] font-medium text-[#5b5b63] dark:text-[#a1a1aa]">{guide.readTime}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {protectedLocales.length > 0 && (
+        <section aria-label="Supported languages for this tool" className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-4">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#5b5b63] dark:text-[#a1a1aa] mb-2">
+            Available languages
+          </p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <span className="rounded-lg border border-[#e5322d]/40 bg-[#fff1f1] dark:bg-[#e5322d]/10 px-2.5 py-1 font-semibold text-[#e5322d]">
+              {languageNames.en}
+            </span>
+            {protectedLocales.map((loc) => (
+              <Link
+                key={loc}
+                href={`/${loc}/tools/${tool.slug}`}
+                hrefLang={loc}
+                className="rounded-lg border border-[#e4e4e8] dark:border-[#27272a] px-2.5 py-1 font-semibold text-[#18181b] dark:text-white hover:border-[#e5322d] hover:text-[#e5322d] transition-colors"
+              >
+                {languageNames[loc]}
               </Link>
             ))}
           </div>

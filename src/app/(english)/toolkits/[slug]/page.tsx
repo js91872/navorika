@@ -8,6 +8,7 @@ import { getToolkitToolSlugs, toolkits } from '@/data/taxonomy';
 import { guidesMetadata } from '@/lib/guidesMetadata';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
 import { getToolIcon } from '@/lib/toolIcons';
+import { getRouteIndexability } from '@/lib/seo/indexability';
 
 const baseUrl = 'https://navorika.com';
 type Props = { params: Promise<{ slug: string }> };
@@ -21,7 +22,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const toolkit = toolkits.find((item) => item.slug === slug);
   if (!toolkit) return { title: 'Toolkit Not Found', robots: { index: false, follow: false } };
   const url = `${baseUrl}/toolkits/${toolkit.slug}`;
-  return { title: toolkit.seoTitle, description: toolkit.description, alternates: { canonical: url }, openGraph: { type: 'website', url, title: toolkit.seoTitle, description: toolkit.description, siteName: 'Navorika' } };
+  return {
+    title: toolkit.seoTitle,
+    description: toolkit.description,
+    alternates: { canonical: url },
+    robots: getRouteIndexability(`/toolkits/${toolkit.slug}`).robots,
+    openGraph: { type: 'website', url, title: toolkit.seoTitle, description: toolkit.description, siteName: 'Navorika' },
+  };
 }
 
 export default async function ToolkitPage({ params }: Props) {

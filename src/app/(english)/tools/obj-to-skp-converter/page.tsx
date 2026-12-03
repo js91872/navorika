@@ -2,13 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ExpansionToolPage from '@/components/tools/ExpansionToolPage';
 import ObjToSkpConverter from '@/components/tools/cad/ObjToSkpConverter';
+import { getToolIndexability } from '@/lib/seo/indexability';
 
 const url = 'https://navorika.com/tools/obj-to-skp-converter';
 export const metadata: Metadata = {
   title: 'OBJ to SKP Converter Online | SketchUp 3D Model Files',
   description: 'Convert OBJ mesh geometry and simple MTL texture materials into SketchUp SKP files. Check units, geometry, UVs and limitations before using a model.',
   alternates: { canonical: url },
-  robots: { index: true, follow: true },
+  robots: getToolIndexability('obj-to-skp-converter').robots,
 };
 
 export default function Page() {

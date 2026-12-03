@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import { publicPageAlternates } from '@/lib/i18n/config';
+import { getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
+
+const disclaimerLanguages = getIndexablePublicPageAlternates('/disclaimer');
 
 export const metadata: Metadata = {
   title: 'Disclaimer',
   description: 'Legal and calculation disclaimers for Navorika financial, health, construction, and document utility tools.',
   alternates: {
     canonical: 'https://navorika.com/disclaimer',
-    languages: publicPageAlternates('/disclaimer'),
+    ...(disclaimerLanguages ? { languages: disclaimerLanguages } : {}),
   },
 };
 

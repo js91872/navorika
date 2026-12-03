@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import sitemapModule from '../src/app/sitemap.ts';
 import { tools } from '../src/data/registry.ts';
 import { guidesMetadata } from '../src/lib/guidesMetadata.ts';
+import { getGuideIndexability, getToolIndexability } from '../src/lib/seo/indexability.ts';
 
 const snapshot = JSON.parse(readFileSync('docs/seo-tool-route-baseline.json', 'utf8'));
 // tsx may expose a CommonJS-wrapped default for Next.js route metadata modules.
@@ -19,12 +20,14 @@ test('every pre-existing English tool slug still has its original page route', (
   }
 });
 
-test('sitemap emits unique existing URLs, preserving self-canonical JSON/YAML pages', () => {
+test('sitemap emits unique existing URLs matching centralized indexability policy', () => {
   assert.equal(new Set(urls).size, urls.length, 'duplicate URLs in sitemap');
   assert.ok(urls.includes(`${BASE}/tools/json-to-yaml-converter`));
   assert.ok(urls.includes(`${BASE}/tools/yaml-to-json-converter`));
-  assert.ok(urls.includes(`${BASE}/tools/yaml-json-converter`));
-  for (const guide of guidesMetadata) assert.ok(urls.includes(`${BASE}/guides/${guide.slug}`), guide.slug);
+  assert.equal(urls.includes(`${BASE}/tools/yaml-json-converter`), getToolIndexability('yaml-json-converter').inSitemap);
+  for (const guide of guidesMetadata) {
+    assert.equal(urls.includes(`${BASE}/guides/${guide.slug}`), getGuideIndexability(guide.slug).inSitemap, guide.slug);
+  }
 });
 
 test('previous canonical decisions remain unchanged unless specifically reviewed', () => {

@@ -108,11 +108,14 @@ try {
   console.log('=== STAGING SMOKE TEST SUITE ===');
 
   // -------------------------------------------------------------------------
-  // 1. Mobile navigation and language-switcher dismissal
+  // 1. Mobile navigation, primary topical nav, and contextual language links
   // -------------------------------------------------------------------------
-  console.log('1. Checking mobile navigation & language-switcher dismissal...');
+  console.log('1. Checking mobile navigation, topical header links & contextual language links...');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+
+  // Verify global language dropdown is removed per topical consolidation
+  assert.equal(await page.locator('header summary[aria-label^="Language"]').count(), 0, 'Global language dropdown removed from header');
 
   // Mobile menu toggle open
   const menuButton = page.getByRole('button', { name: 'Toggle menu' });
@@ -135,29 +138,22 @@ try {
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   checksPassed++;
 
-  // Language switcher dismissal: outside click
-  const langSummary = page.locator('summary[aria-label^="Language"]').first();
-  await langSummary.click();
-  const details = page.locator('details').first();
-  assert.equal(await details.getAttribute('open'), '');
-  // Click outside (e.g. at bottom of page)
-  await page.mouse.click(10, 700);
-  assert.equal(await details.getAttribute('open'), null, 'Outside tap dismisses language menu');
+  // Desktop primary topical navigation links
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+  for (const label of ['CAD & 3D Tools', 'CorelDRAW Tools', 'Print & Prepress', 'PDF & Documents', 'Image & Vector Tools', 'Developer Tools']) {
+    await page.locator('header nav[aria-label="Main navigation"]').getByRole('link', { name: label, exact: true }).waitFor({ state: 'visible' });
+  }
   checksPassed++;
 
-  // Language switcher dismissal: Escape key
-  await langSummary.click();
-  assert.equal(await details.getAttribute('open'), '');
-  await page.keyboard.press('Escape');
-  assert.equal(await details.getAttribute('open'), null, 'Escape dismisses language menu');
-  checksPassed++;
-
-  // Language switcher link navigation
-  await langSummary.click();
-  const frLink = page.locator('details a[hreflang="fr"]').first();
-  await frLink.click();
-  await page.waitForURL(`${base}/fr`);
-  assert.equal(await page.locator('html').getAttribute('lang'), 'fr');
+  // Contextual language links on protected localized CAD/Print winner
+  await page.goto(`${base}/tools/rgb-cmyk-image-checker`, { waitUntil: 'domcontentloaded' });
+  const esContextLink = page.locator('main a[hreflang="es"][href="/es/tools/rgb-cmyk-image-checker"]');
+  await esContextLink.waitFor({ state: 'visible' });
+  await esContextLink.click();
+  await page.waitForURL(`${base}/es/tools/rgb-cmyk-image-checker`);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'es');
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'index, follow');
   checksPassed++;
 
   // -------------------------------------------------------------------------

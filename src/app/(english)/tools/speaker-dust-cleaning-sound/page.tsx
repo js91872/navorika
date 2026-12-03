@@ -1,13 +1,15 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import SpeakerAudioStudio from '@/components/tools/SpeakerAudioStudio';
-import { languageAlternates } from '@/lib/i18n/config';
+import { getIndexableLanguageAlternates, getToolIndexability } from '@/lib/seo/indexability';
 
 const url='https://navorika.com/tools/speaker-dust-cleaning-sound';
+const speakerLanguages = getIndexableLanguageAlternates('speaker-dust-cleaning-sound');
 export const metadata:Metadata={
   title:'Speaker Dust Cleaning Sound – Free Online Speaker Cleaner | Navorika',
   description:'Try four speaker cleaning sound modes online: low-frequency pulse, frequency sweep, rhythmic pulse and sound test. Free for iPhone and Android.',
-  alternates:{canonical:url,languages:languageAlternates('speaker-dust-cleaning-sound')},
+  alternates:{canonical:url,...(speakerLanguages?{languages:speakerLanguages}:{})},
+  robots:getToolIndexability('speaker-dust-cleaning-sound').robots,
   openGraph:{title:'Speaker Dust Cleaning Sound – Navorika Audio Lab',description:'Four sound modes and safe speaker troubleshooting guidance.',url,type:'website'}
 };
 

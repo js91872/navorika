@@ -13,6 +13,13 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     examples:[{title:'Pure cyan',input:'C=100%, M=0%, Y=0%, K=0%',result:'Approximate RGB 0,255,255 and HEX #00FFFF.'},{title:'Pure black',input:'C=0%, M=0%, Y=0%, K=100%',result:'RGB 0,0,0 and HEX #000000.'}],
     interpretation:['The live swatch represents an RGB screen preview, not a calibrated proof of ink output.','The same RGB color can correspond to different CMYK separations under different ICC profiles.'],
     limitations:['Not ICC color-managed; do not use for press-ready separations.','Cannot guarantee exact Pantone spot-color matches.','Printed color depends on substrate, ink, press and profile.','Rounding can make reverse conversions differ slightly.'],
+    specifications:[
+      {label:'Processing Behavior',value:'100% browser-local mathematical RGB ↔ CMYK ↔ HEX approximation (no ICC profile transforms)'},
+      {label:'Input Bounds',value:'Cyan, Magenta, Yellow, and Key (Black) 0–100%, or standard 6-digit sRGB HEX codes'},
+    ],
+    troubleshooting:[
+      {issue:'Why does converting HEX → CMYK → HEX produce slightly different numbers?',solution:'8-bit RGB/HEX values and rounded integer CMYK percentages do not map 1:1 without ICC color lookup tables, causing minor rounding differences.'},
+    ],
     faqs:[{question:'Can CMYK be converted to HEX?',answer:'Yes, mathematically. Enter CMYK percentages to estimate RGB and HEX for screen display; this is not a color-managed printing conversion.'},{question:'Can I convert HEX to CMYK?',answer:'Yes. Enter a six-digit HEX code to calculate approximate CMYK percentages.'},{question:'Does CMYK to Pantone have an exact formula?',answer:'No. Pantone spot colors require an appropriate licensed reference and physical or color-managed matching; this tool does not claim exact Pantone matches.'},{question:'Why does my printed color differ?',answer:'Paper, ink, press settings, ICC profiles and screen calibration all influence the final appearance.'}],
     relatedTools:[{slug:'rgb-cmyk-image-checker',name:'RGB or CMYK Image Checker'},{slug:'image-print-size-calculator',name:'Print Size Calculator'}],
     relatedGuides:['rgb-vs-cmyk-for-printing'],
@@ -30,10 +37,10 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     slug: 'compress-png', name: 'Compress PNG Online – Reduce PNG File Size', category: 'Image Tools', applicationCategory: 'DesignApplication', description: 'Re-save a PNG in your browser and compare the original and output file sizes before downloading. A smaller file is not guaranteed.' , longTailKeywords: ['lossless PNG re encoder online', 'optimize PNG without upload', 'compare PNG output file size', 'browser PNG encoder', 'strip PNG metadata locally'], intro: ['Optimize PNG decodes the source and writes a fresh canvas PNG. It does not offer fake lossy PNG quality controls.', privacy], steps: ['Choose a PNG.', 'Re-encode and inspect the preview and actual size.', 'Download only if the result suits your needs.'], interpretation: ['Canvas PNG encoding is lossless for decoded pixels but can be larger than an already optimized file.', 'Re-encoding normally strips metadata and color-profile information.'], limitations: [...canvasLimits, 'A smaller file is not guaranteed and advanced palette quantization is not performed.'], faqs: [{question:'Is this lossy?',answer:'No, decoded pixels are exported as PNG.'},{question:'Is reduction guaranteed?',answer:'No.'},{question:'Does it strip metadata?',answer:'Canvas export normally does.'},{question:'Is it uploaded?',answer:'No.'}], relatedTools: [{slug:'compress-image',name:'Compress Image'},{slug:'convert-png-to-webp',name:'PNG to WebP'},{slug:'resize-image',name:'Resize Image'},{slug:'crop-image',name:'Crop Image'}], relatedGuides:['image-compression-guide','image-formats-guide'],
   },
   'svg-to-png': {
-    slug:'svg-to-png',name:'SVG to PNG Converter – Convert SVG Images Online',category:'Image Tools',applicationCategory:'DesignApplication',description:'Convert an SVG vector image to PNG in your browser and download the result at the SVG’s original dimensions.',longTailKeywords:['svg to png converter','convert svg to png','svg to png online','convert SVG to PNG without upload','SVG image to PNG'],intro:['Choose an SVG file to convert it into a standard PNG image at the SVG’s original dimensions.',privacy],steps:['Choose a self-contained SVG with valid dimensions.','Rasterize and inspect the PNG preview.','Download and verify pixel dimensions and appearance.'],interpretation:['Vector paths become fixed pixels at the SVG intrinsic size.','External fonts, images, styles, scripts, or unsupported SVG features may not render.'],limitations:[...canvasLimits,'No custom output width, height, scale, background, or external-asset fetching is provided.','Untrusted SVG content is handled by the browser decoder and may be rejected.'],faqs:[{question:'Does PNG remain scalable?',answer:'No. PNG is raster.'},{question:'Can I choose output dimensions?',answer:'Not in this version.'},{question:'Do external assets work?',answer:'Do not rely on them; use self-contained SVG.'},{question:'Is it uploaded?',answer:'No.'}],relatedTools:[{slug:'resize-image',name:'Resize Image'},{slug:'crop-image',name:'Crop Image'},{slug:'compress-image',name:'Compress Image'},{slug:'image-color-picker',name:'Image Color Picker'}],relatedGuides:['image-formats-guide'],
+    slug:'svg-to-png',name:'SVG to PNG Converter – Convert SVG Images Online',category:'Image Tools',applicationCategory:'DesignApplication',description:'Convert an SVG vector image to PNG in your browser and download the result at the SVG’s original dimensions.',longTailKeywords:['svg to png converter','convert svg to png','svg to png online','convert SVG to PNG without upload','SVG image to PNG'],intro:['Choose an SVG file to convert it into a standard PNG image at the SVG’s original dimensions.',privacy],steps:['Choose a self-contained SVG with valid dimensions.','Rasterize and inspect the PNG preview.','Download and verify pixel dimensions and appearance.'],interpretation:['Vector paths become fixed pixels at the SVG intrinsic size.','External fonts, images, styles, scripts, or unsupported SVG features may not render.'],limitations:[...canvasLimits,'No custom output width, height, scale, background, or external-asset fetching is provided.','Untrusted SVG content is handled by the browser decoder and may be rejected.'],specifications:[{label:'Processing Behavior',value:'100% local in browser via HTML Canvas; no server upload'},{label:'Output Resolution',value:'Exports PNG at the SVG document’s declared intrinsic width/height or viewBox size'}],troubleshooting:[{issue:'Exported PNG looks blurry or smaller than expected',solution:'Check your SVG root width, height, and viewBox attributes in the SVG Dimensions Checker first. If the SVG lacks explicit pixel width/height, adjust the root dimensions before converting.'}],faqs:[{question:'Does PNG remain scalable?',answer:'No. PNG is raster.'},{question:'Can I choose output dimensions?',answer:'Not in this version.'},{question:'Do external assets work?',answer:'Do not rely on them; use self-contained SVG.'},{question:'Is it uploaded?',answer:'No.'}],relatedTools:[{slug:'resize-image',name:'Resize Image'},{slug:'crop-image',name:'Crop Image'},{slug:'compress-image',name:'Compress Image'},{slug:'image-color-picker',name:'Image Color Picker'}],relatedGuides:['image-formats-guide'],
   },
   'image-metadata-viewer': {
-    slug:'image-metadata-viewer',name:'Image Size & Dimensions Checker',category:'Image Tools',applicationCategory:'UtilitiesApplication',description:'Check an image file’s width, height, aspect ratio, file size, format, and basic file information directly in your browser.',longTailKeywords:['view image pixel dimensions online','check image MIME type and size','inspect photo width height privately','browser image properties viewer','image aspect ratio calculator'],intro:['This viewer reports File API properties and dimensions returned by the browser decoder.',privacy],steps:['Choose a browser-readable image.','Review file and pixel properties.','Use a dedicated EXIF tool when camera or GPS metadata is required.'],interpretation:['Pixel dimensions describe the decoded image grid, not physical print size.','The displayed MIME type comes from the selected File object and may depend on the operating system.'],limitations:[...canvasLimits,'EXIF, GPS, camera settings, ICC profiles, DPI, XMP, and thumbnails are not parsed.'],faqs:[{question:'Does it show EXIF?',answer:'No.'},{question:'Does it show dimensions?',answer:'Yes, decoded pixel width and height.'},{question:'Does it show DPI?',answer:'No.'},{question:'Is the image uploaded?',answer:'No.'}],relatedTools:[{slug:'resize-image',name:'Resize Image'},{slug:'change-image-resolution',name:'Resolution Presets'},{slug:'crop-image',name:'Crop Image'},{slug:'compress-image',name:'Compress Image'}],relatedGuides:['image-formats-guide','how-to-resize-images'],
+    slug:'image-metadata-viewer',name:'Image Size & Dimensions Checker',category:'Image Tools',applicationCategory:'UtilitiesApplication',description:'Check an image file’s width, height, aspect ratio, file size, format, and basic file information directly in your browser.',longTailKeywords:['view image pixel dimensions online','check image MIME type and size','inspect photo width height privately','browser image properties viewer','image aspect ratio calculator'],intro:['This viewer reports File API properties and dimensions returned by the browser decoder.',privacy],steps:['Choose a browser-readable image.','Review file and pixel properties.','Use a dedicated EXIF tool when camera or GPS metadata is required.'],interpretation:['Pixel dimensions describe the decoded image grid, not physical print size.','The displayed MIME type comes from the selected File object and may depend on the operating system.'],specifications:[{label:'Processing Mode',value:'100% client-side via File API and browser image decoder'},{label:'Reported Properties',value:'Decoded pixel width/height, aspect ratio, byte size, and OS-reported MIME type'}],troubleshooting:[{issue:'Print DPI or camera EXIF tags are not displayed',solution:'Browser File API decoding reads pixel raster dimensions and basic file properties without parsing embedded EXIF, XMP, or IPTC segments. Use a dedicated metadata reader if camera shutter/GPS tags are needed.'}],limitations:[...canvasLimits,'EXIF, GPS, camera settings, ICC profiles, DPI, XMP, and thumbnails are not parsed.'],faqs:[{question:'Does it show EXIF?',answer:'No.'},{question:'Does it show dimensions?',answer:'Yes, decoded pixel width and height.'},{question:'Does it show DPI?',answer:'No.'},{question:'Is the image uploaded?',answer:'No.'}],relatedTools:[{slug:'resize-image',name:'Resize Image'},{slug:'change-image-resolution',name:'Resolution Presets'},{slug:'crop-image',name:'Crop Image'},{slug:'compress-image',name:'Compress Image'}],relatedGuides:['image-formats-guide','how-to-resize-images'],
   },
   'photo-collage-maker': {
     slug:'photo-collage-maker',name:'Create a Square-Grid Photo Collage',category:'Image Tools',applicationCategory:'DesignApplication',description:'Combine up to 12 JPG, PNG, or WebP images into a white-background PNG grid with adjustable columns and gaps.',longTailKeywords:['photo collage maker without upload','combine images into PNG grid','square photo collage browser','3 column image collage online','private JPG PNG WebP collage'],intro:['The collage maker center-crops each image into equal square cells on a 1200-pixel-wide white canvas.',privacy],steps:['Choose up to 12 supported images.','Select two, three, or four columns and adjust the gap.','Create and inspect the downloaded PNG collage.'],interpretation:['Each image uses cover fitting, so outer areas can be cropped to fill its square cell.','Row count and output height depend on image count and column selection.'],limitations:[...canvasLimits,'No freeform layouts, captions, borders, per-image positioning, background selection, or drag reordering are provided.'],faqs:[{question:'Are images cropped?',answer:'Yes, center-cropped to square cells.'},{question:'What is the output?',answer:'A PNG up to 1200 pixels wide.'},{question:'How many images?',answer:'Up to 12.'},{question:'Are files uploaded?',answer:'No.'}],relatedTools:[{slug:'resize-image',name:'Resize Image'},{slug:'crop-image',name:'Crop Image'},{slug:'social-media-resizer',name:'Social Media Resizer'},{slug:'photo-editor',name:'Photo Editor'}],relatedGuides:['how-to-resize-images','image-formats-guide'],
@@ -52,7 +59,7 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     slug: 'heic-to-jpg', name: 'HEIC to JPG Converter – Free HEIF to JPEG Online', category: 'Image Tools', applicationCategory: 'DesignApplication', description: 'Convert HEIC or HEIF photos to JPG free in your browser without uploading. Choose JPEG quality and download the first decoded image; metadata may not be retained.',
     longTailKeywords: ['convert HEIC to JPG without upload', 'HEIF photo to JPEG browser converter', 'open iPhone HEIC as JPG online', 'private HEIC decoder', 'adjust HEIC JPG quality'],
     intro: ['HEIC to JPG uses a browser-based HEIF decoder and exports the first decoded image as JPEG at the selected quality.', privacy], steps: ['Choose a .heic or .heif file.', 'Select JPEG quality and decode the file.', 'Inspect the converted preview and download the JPG.'],
-    interpretation: ['JPEG is lossy and cannot store transparency.', 'A HEIC container can include multiple images; this tool explicitly exports only the first decoded image.'], limitations: [...canvasLimits, 'Depth maps, bursts, auxiliary images, live-photo video, edits, and container metadata are not preserved.', 'Decoder support and memory use vary by browser and file.'],
+    interpretation: ['JPEG is lossy and cannot store transparency.', 'A HEIC container can include multiple images; this tool explicitly exports only the first decoded image.'], specifications: [{ label: 'Processing Mode', value: 'In-browser HEIF decoding and JPEG Canvas export (no upload)' }, { label: 'Frame Output', value: 'First decoded image frame from .heic/.heif container' }, { label: 'Quality Control', value: 'Adjustable JPEG quality percentage' }], troubleshooting: [{ issue: 'HEIC decoding fails or stalls on a very large burst photo', solution: 'Ensure the file is a single standard still HEIC capture rather than a multi-frame burst or proprietary HDR sequence, and avoid converting multiple high-resolution files simultaneously on mobile devices.' }], limitations: [...canvasLimits, 'Depth maps, bursts, auxiliary images, live-photo video, edits, and container metadata are not preserved.', 'Decoder support and memory use vary by browser and file.'],
     faqs: [{ question: 'Can it convert iPhone HEIC photos?', answer: 'Many standard HEIC photos work, but decoder compatibility is not universal.' }, { question: 'What if the file contains multiple images?', answer: 'Only the first decoded image is downloaded.' }, { question: 'Is metadata preserved?', answer: 'Do not assume so; conversion normally removes container metadata.' }, { question: 'Is it uploaded?', answer: 'No.' }],
     relatedTools: [{ slug: 'compress-jpg', name: 'Compress JPG' }, { slug: 'resize-image', name: 'Resize Image' }, { slug: 'crop-image', name: 'Crop Image' }, { slug: 'photo-editor', name: 'Photo Editor' }], relatedGuides: ['image-formats-guide', 'image-compression-guide'],
   },
@@ -60,7 +67,7 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     slug: 'heic-to-png', name: 'Convert HEIC or HEIF to PNG Online', category: 'Image Tools', applicationCategory: 'DesignApplication', description: 'Decode a HEIC or HEIF container locally and export its first image as a PNG.',
     longTailKeywords: ['convert HEIC to PNG without upload', 'HEIF to lossless PNG browser converter', 'iPhone HEIC photo to PNG', 'private HEIC PNG decoder', 'open HEIF as PNG online'],
     intro: ['HEIC to PNG decodes the selected container in the browser and writes its first image to PNG.', privacy], steps: ['Choose a HEIC or HEIF file.', 'Decode and inspect the PNG preview.', 'Download the PNG and compare dimensions, color, transparency, and size.'],
-    interpretation: ['PNG avoids additional lossy encoding after decoding but can be much larger than HEIC.', 'Only the first decoded image is exported when the container contains several images.'], limitations: [...canvasLimits, 'Bursts, depth data, live-photo video, auxiliary images, edits, and metadata are not preserved.', 'Not every HEIC encoding is supported by the bundled decoder.'],
+    interpretation: ['PNG avoids additional lossy encoding after decoding but can be much larger than HEIC.', 'Only the first decoded image is exported when the container contains several images.'], specifications: [{ label: 'Processing Mode', value: 'Local browser HEIF decoding to lossless PNG' }, { label: 'Transparency & Alpha', value: 'Preserves decoded RGBA channels in PNG output' }], troubleshooting: [{ issue: 'Exported PNG file size is much larger than the iPhone HEIC file', solution: 'HEIC uses modern high-efficiency compression whereas PNG uses lossless compression for full decoded pixel grids. Convert to JPG or WebP if smaller web file size is preferred.' }], limitations: [...canvasLimits, 'Bursts, depth data, live-photo video, auxiliary images, edits, and metadata are not preserved.', 'Not every HEIC encoding is supported by the bundled decoder.'],
     faqs: [{ question: 'Is PNG lossless?', answer: 'PNG encoding is lossless, but it cannot restore source information unavailable after HEIC decoding.' }, { question: 'Can the PNG be larger?', answer: 'Yes, often substantially.' }, { question: 'Are multiple images exported?', answer: 'No. Only the first decoded image.' }, { question: 'Is processing local?', answer: 'Yes.' }],
     relatedTools: [{ slug: 'resize-image', name: 'Resize Image' }, { slug: 'crop-image', name: 'Crop Image' }, { slug: 'rotate-image', name: 'Rotate Image' }, { slug: 'photo-editor', name: 'Photo Editor' }], relatedGuides: ['image-formats-guide'],
   },
@@ -92,7 +99,7 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     slug: 'webp-to-png', name: 'WebP to PNG Converter – Convert WebP to PNG Online', category: 'Image Tools', applicationCategory: 'DesignApplication', description: 'Convert a WebP image to PNG online. Preserve the decoded image and transparency in a widely supported PNG file, directly in your browser.',
     longTailKeywords: ['webp to png', 'webp to png converter', 'convert webp to png', 'webp to png online', 'transparent webp to png', 'change webp to png', 'webp to png without upload'],
     intro: ['Convert a still WebP image to PNG when you need a PNG file for editing, uploading or software that does not accept WebP. Transparency can be preserved when it exists in the decoded image.', privacy], steps: ['Choose a valid WebP image.', 'Convert and inspect both previews.', 'Download the PNG and verify transparency and size.'],
-    interpretation: ['PNG preserves decoded transparency and avoids additional lossy encoding.', 'The output can be much larger than a compact WebP source.'], limitations: [...canvasLimits, 'Animated WebP is reduced to the browser-decoded still frame; animation is not preserved.'],
+    interpretation: ['PNG preserves decoded transparency and avoids additional lossy encoding.', 'The output can be much larger than a compact WebP source.'], specifications: [{ label: 'Processing Mode', value: '100% browser-based Canvas decoding and lossless PNG export' }, { label: 'Alpha Channel', value: 'Preserved for transparent still WebP images' }], troubleshooting: [{ issue: 'Animated WebP exports only the first static frame', solution: 'Canvas decoding captures the decoded still frame rather than multi-frame animation sequences.' }], limitations: [...canvasLimits, 'Animated WebP is reduced to the browser-decoded still frame; animation is not preserved.'],
     faqs: [{ question: 'Is transparency preserved?', answer: 'It can be preserved in PNG when present in the decoded frame.' }, { question: 'Is animation preserved?', answer: 'No.' }, { question: 'Can PNG be larger?', answer: 'Yes, often substantially.' }, { question: 'Is processing local?', answer: 'Yes.' }],
     relatedTools: [{ slug: 'convert-webp-to-jpg', name: 'WebP to JPG' }, { slug: 'compress-webp', name: 'Compress WebP' }, { slug: 'resize-image', name: 'Resize Image' }, { slug: 'crop-image', name: 'Crop Image' }], relatedGuides: ['image-formats-guide'],
   },
@@ -110,7 +117,7 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     longTailKeywords: ['crop image by pixel coordinates', 'exact image crop width height online', 'crop photo without upload', 'X Y image crop tool', 'browser PNG cropper'],
     intro: ['This cropper copies a rectangular source region defined by X, Y, width, and height into a new PNG canvas.', privacy],
     steps: ['Select an image and identify the desired pixel rectangle.', 'Enter X and Y offsets from the top-left plus positive width and height.', 'Crop, download, and verify the output bounds.'],
-    interpretation: ['X increases to the right and Y increases downward from the source image’s top-left corner.', 'Areas requested outside the source bounds may become transparent in the PNG output.'], limitations: [...canvasLimits, 'There is no draggable crop overlay or automatic bounds correction.'],
+    interpretation: ['X increases to the right and Y increases downward from the source image’s top-left corner.', 'Areas requested outside the source bounds may become transparent in the PNG output.'], specifications: [{ label: 'Coordinate System', value: 'Top-left origin (0, 0) measured in source image pixels' }, { label: 'Export Format', value: 'Lossless PNG at exact cropped width × height pixels' }], troubleshooting: [{ issue: 'Exported PNG contains transparent edges', solution: 'Check that X + width does not exceed the source image width and Y + height does not exceed the source image height.' }], limitations: [...canvasLimits, 'There is no draggable crop overlay or automatic bounds correction.'],
     faqs: [{ question: 'Where is coordinate zero?', answer: 'At the top-left of the source image.' }, { question: 'What format is downloaded?', answer: 'PNG.' }, { question: 'Can I drag the crop area?', answer: 'No. Enter numeric coordinates and dimensions.' }, { question: 'Is processing local?', answer: 'Yes.' }],
     relatedTools: [{ slug: 'resize-image', name: 'Resize Image' }, { slug: 'rotate-image', name: 'Rotate & Flip Image' }, { slug: 'compress-jpg', name: 'Compress JPG' }, { slug: 'social-media-resizer', name: 'Social Media Resizer' }], relatedGuides: ['how-to-resize-images', 'image-formats-guide'],
   },
@@ -146,7 +153,7 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     longTailKeywords: ['change image resolution', 'resize image to 1920x1080', 'resize image to 1080p', 'change image to 4k resolution', 'resize photo to 1080x1080', 'image resolution converter', 'change photo resolution online'],
     intro: ['Choose a common resolution such as HD, Full HD, QHD, 4K or 1080×1080 and resize your image to those exact pixel dimensions.', privacy],
     steps: ['Choose a browser-decodable image.', 'Select the required pixel preset.', 'Download the PNG and check whether the source aspect ratio was distorted.'],
-    interpretation: ['The tool changes pixel dimensions, not print DPI metadata.', 'If source and preset aspect ratios differ, the image is stretched to fill the selected dimensions.'], limitations: [...canvasLimits, 'There is no crop-to-fit, letterboxing, or aspect-ratio-preserving mode.'],
+    interpretation: ['The tool changes pixel dimensions, not print DPI metadata.', 'If source and preset aspect ratios differ, the image is stretched to fill the selected dimensions.'], specifications: [{ label: 'Supported Presets', value: 'HD (1280×720), Full HD (1920×1080), QHD (2560×1440), 4K (3840×2160), and Square (1080×1080)' }, { label: 'Output Format', value: 'Lossless PNG at exact target pixel dimensions' }], troubleshooting: [{ issue: 'Subject looks stretched after applying a 16:9 or 1:1 preset', solution: 'Preset resizing stretches the frame directly to the target width and height. Use the Crop Image or Resize Image tool first to match the target aspect ratio before exporting.' }], limitations: [...canvasLimits, 'There is no crop-to-fit, letterboxing, or aspect-ratio-preserving mode.'],
     faqs: [{ question: 'Does this change DPI?', answer: 'No. It changes pixel width and height.' }, { question: 'Can the image stretch?', answer: 'Yes, when aspect ratios differ.' }, { question: 'What is the output?', answer: 'PNG.' }, { question: 'Is it uploaded?', answer: 'No.' }],
     relatedTools: [{ slug: 'resize-image', name: 'Resize Image' }, { slug: 'crop-image', name: 'Crop Image' }, { slug: 'social-media-resizer', name: 'Social Media Resizer' }, { slug: 'rotate-image', name: 'Rotate Image' }], relatedGuides: ['how-to-resize-images', 'image-formats-guide'],
   },
@@ -289,6 +296,13 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'Megapixel rating measures digital resolution volume, not lens sharpness, sensor size, pixel pitch, optical distortion, or post-processing quality.',
       'Bayer pattern interpolation, demosaicing, and anti-aliasing filters affect real optical resolution on camera sensors.',
     ],
+    examples: [
+      { title: '24 MP Full-Frame Camera Photo', input: '6000 × 4000 px', result: '24,000,000 pixels (24.00 MP) · 3:2 aspect ratio' },
+      { title: '4K UHD Display Frame', input: '3840 × 2160 px', result: '8,294,400 pixels (8.29 MP) · 16:9 aspect ratio' },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local decimal megapixel (10^6 px) and GCD aspect-ratio calculation' },
+    ],
     faqs: [
       { question: 'How is a megapixel defined in photography?', answer: 'In digital imaging and camera specifications, one megapixel equals exactly 1,000,000 pixels. For instance, a 6,000 by 4,000 pixel image contains 24,000,000 pixels, or exactly 24 MP.' },
       { question: 'Does a higher megapixel count mean better image quality?', answer: 'Not necessarily. While higher megapixels allow for larger prints and tighter cropping, image quality is strongly driven by sensor size, optical lens resolving power, pixel pitch, and noise control.' },
@@ -321,6 +335,12 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     steps: ['Enter image width and height in pixels.', 'Enter intended print width and height in inches.', 'Review horizontal, vertical and effective PPI.', 'Check the aspect-ratio result before cropping or stretching the image.'],
     interpretation: ['If horizontal and vertical PPI match closely, the image and print dimensions use the same aspect ratio.', 'A lower effective PPI generally means fewer source pixels are available per printed inch.'],
     limitations: ['This tool does not change image metadata, resize the file or add pixels.', 'It calculates PPI, not printer hardware DPI.', 'Sharpness also depends on source quality, viewing distance, printer, paper and resampling method.'],
+    examples: [
+      { title: '8×10 Photo Print at 300 PPI', input: '3000 × 2400 px printed at 10 × 8 in', result: '300 horizontal PPI · 300 vertical PPI · 300 effective PPI (aspect ratios match)' },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local pixel-density and aspect-ratio verification' },
+    ],
     faqs: [
       { question: 'How do I calculate PPI?', answer: 'Divide image pixels by physical print inches. For example, 3000 pixels printed 10 inches wide equals 300 PPI.' },
       { question: 'Is PPI the same as DPI?', answer: 'No. PPI measures digital image pixels per inch at a print size, while DPI normally refers to physical printer dots per inch.' },
@@ -372,6 +392,13 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'Calculating dimensions does not adjust for paper texture, printer gamut, ink bleeding, or source image sharpness.',
       'Entering a higher PPI value does not enhance an image that was captured with low resolution or blurred focus.',
     ],
+    examples: [
+      { title: 'High-Quality 300 PPI Print Size', input: '3000 × 2400 px at 300 PPI', result: '10.00 × 8.00 inches (25.40 × 20.32 cm)' },
+      { title: 'Poster Print at 150 PPI', input: '3000 × 2400 px at 150 PPI', result: '20.00 × 16.00 inches (50.80 × 40.64 cm)' },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local print-dimension calculator (1 inch = 2.54 cm)' },
+    ],
     faqs: [
       { question: 'What is the difference between PPI and DPI?', answer: 'PPI (pixels per inch) measures the digital resolution of an image file on a screen or in a print layout. DPI (dots per inch) refers to the density of physical ink droplets placed on paper by a printer. A 300 PPI image may be printed at 1200 or 2400 DPI by an inkjet printer.' },
       { question: 'What PPI is best for photo printing?', answer: '300 PPI is the recognized benchmark for handheld photo prints (such as 4x6, 5x7, and 8x10 prints). For larger posters and wall art viewed from further away, 150 to 200 PPI is often sufficient.' },
@@ -420,6 +447,13 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'Uncompressed memory size represents the memory an image consumes when decoded into RAM or GPU video memory for rendering.',
       'Standard 1080p Full HD (1920×1080) RGB 8-bit truecolor requires approximately 5.93 MiB of raw pixel buffer memory.',
       'Adding an alpha channel (RGBA, 4 channels) increases uncompressed memory consumption by exactly 33.3% for identical dimensions and bit depth.',
+    ],
+    specifications: [
+      { label: 'Calculation Basis', value: 'Uncompressed raw pixel buffer (Width × Height × Channels × Bit Depth ÷ 8)' },
+      { label: 'Memory Units', value: 'Exact Bytes, binary KiB (1,024 B), and MiB (1,048,576 B)' },
+    ],
+    troubleshooting: [
+      { issue: 'Calculated buffer is far larger than saved JPEG or PNG file size', solution: 'This calculator intentionally measures raw uncompressed RAM/VRAM buffer allocation rather than compressed disk storage. Use Compress JPG/WebP or Image Bandwidth Calculator when modeling compressed web assets.' },
     ],
     limitations: [
       'This tool calculates UNCOMPRESSED raw bitmap data. It does NOT predict compressed file sizes for formats like JPEG, PNG, WebP, or AVIF.',
@@ -479,6 +513,12 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'This calculator evaluates geometric proportions and dimensions only; it does not resample or download modified image files.',
       'Upscaling dimensions beyond 100% does not recreate optical fidelity or recover lost high-frequency detail.',
     ],
+    examples: [
+      { title: '50% Downscale for Web', input: '1920 × 1080 px scaled to 50%', result: '960 × 540 px · Scale factor 0.50× · 25% of original pixel area' },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local proportional scaling calculator' },
+    ],
     faqs: [
       { question: 'Why does a 50% scale reduce image pixel area to 25%?', answer: 'Area scales quadratically with linear dimensions. When both width and height are halved (0.5 × 0.5), the total number of pixels in the grid is reduced to one-fourth (25%) of the original.' },
       { question: 'Does this tool resize my actual image file?', answer: 'No. This is a mathematical dimension calculator to assist in planning responsive breakpoints, canvas sizes, and UI layouts. To resize an actual image file, use the Navorika Resize Image tool.' },
@@ -527,6 +567,13 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'Calculations use standard binary conversion (1 GB = 1,024 MB), aligning with how operating systems report storage volume.',
       'RAW camera files are substantially larger (20–80+ MB) than standard JPEGs (3–10 MB) or WebP/HEIC photos (1–4 MB), reducing total capacity accordingly.',
       'The reserved space factor accounts for filesystem tables, formatting structures, and device operating system reserves.',
+    ],
+    specifications: [
+      { label: 'Capacity Scaling', value: '1 GB = 1,024 MB binary storage convention with configurable reserve overhead' },
+      { label: 'Outputs', value: 'Usable GB/MB and whole-photo floor estimate' },
+    ],
+    troubleshooting: [
+      { issue: 'Real memory card fills sooner than estimated capacity', solution: 'Increase the Reserved Space allowance to 12–15% to absorb decimal-vs-binary formatting differences and burst RAW variance.' },
     ],
     limitations: [
       'Actual photo file sizes vary dynamically based on scene complexity, high-ISO sensor noise, color variance, and compression quality.',
@@ -578,6 +625,13 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'Calculations use binary scaling (1 MB = 1,024 KB; 1 GB = 1,024 MB) to reflect real network byte transfers.',
       'This calculation models total un-cached image requests. In practice, browser caching and CDN edge caching absorb significant repeat requests.',
       'Compressing images or converting to modern WebP/AVIF directly decreases bandwidth consumption in linear proportion.',
+    ],
+    specifications: [
+      { label: 'Traffic Model', value: 'Un-cached egress model: Average Image KB × Images/View × Monthly Views' },
+      { label: 'Units', value: 'KB, binary MB (1,024 KB), and binary GB (1,024 MB)' },
+    ],
+    troubleshooting: [
+      { issue: 'Projected CDN bandwidth exceeds hosting plan allowance', solution: 'Convert hero graphics to WebP/AVIF, enable responsive srcset sizes so mobile viewports skip desktop payloads, and configure long Cache-Control headers.' },
     ],
     limitations: [
       'This estimate calculates image payloads only. It excludes HTML documents, stylesheets, JavaScript bundles, video streams, fonts, and API requests.',
@@ -634,6 +688,28 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     limitations: [
       'The inspector analyzes root <svg> container attributes and viewBox geometry; it does not compute bounding boxes for arbitrary internal vector paths or nested clips.',
       'SVGs with percentage widths or heights scale dynamically with the parent DOM container and cannot report absolute pixel dimensions without external context.',
+    ],
+    examples: [
+      {
+        title: 'Print Vector SVG with Physical Units',
+        input: '<svg width="210mm" height="297mm" viewBox="0 0 210 297">',
+        result: '793.7 × 1122.5 CSS px (at 96 px/in) · Aspect Ratio 0.7071 (A4)',
+      },
+      {
+        title: 'Responsive Icon SVG with ViewBox Only',
+        input: '<svg viewBox="0 0 24 24">',
+        result: 'Intrinsic viewBox 24 × 24 (1:1 aspect ratio) · Fluid responsive sizing',
+      },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local sandboxed DOMParser (script tags and event attributes stripped)' },
+      { label: 'Supported Units', value: 'px, pt, pc, mm, cm, in, em, %, and unitless viewBox coordinates (W3C 96 CSS px/in)' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'SVG scales strangely or clips when placed in CorelDRAW or CSS',
+        solution: 'Ensure viewBox="minX minY width height" encompasses all path coordinates and matches the aspect ratio of the root width and height attributes.',
+      },
     ],
     faqs: [
       { question: 'Why does my SVG have no width or height attributes?', answer: 'Many modern SVGs rely exclusively on viewBox for fluid responsive scaling. This tool calculates effective dimensions from the viewBox aspect ratio.' },
@@ -693,6 +769,34 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'This tool audits file container headers and metadata structures; it does not decode or re-render pixel color values or apply ICC color management profiles.',
       'Non-standard, corrupted, or heavily encrypted image headers may not disclose color channel definitions.',
     ],
+    examples: [
+      {
+        title: 'Commercial Print CMYK JPEG',
+        input: 'brochure-hero.jpg (Adobe Photoshop CMYK export)',
+        result: 'Color Mode: CMYK · Channels: 4 · Adobe APP14 Transform: 0/2 · Embedded ICC: Yes',
+        note: 'Ready for CMYK print placement; convert to sRGB if publishing on websites.',
+      },
+      {
+        title: 'Web / Digital sRGB PNG',
+        input: 'ui-banner.png (PNG Color Type 6)',
+        result: 'Color Mode: RGB · Channels: 4 (RGBA) · Alpha: Yes · Embedded ICC: Optional sRGB',
+      },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% local in browser; inspects only the initial 128 KB binary header chunk (zero upload)' },
+      { label: 'Inspected Containers', value: 'JPEG (SOF0–SOF3 + Adobe APP14 + ICC APP2), PNG (IHDR + iCCP/sRGB), TIFF (IFD PhotometricInterpretation + 34675 ICC), WebP (VP8X/ICCP), GIF' },
+      { label: 'Export Options', value: 'Copy inspection summary or download structured CSV color audit report' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'A CMYK JPEG looks neon or inverted in some viewers, or normal in Chrome',
+        solution: 'Browsers silently convert CMYK to sRGB on screen, hiding press incompatibility. Always verify the container header before sending files to offset/digital print or embedding on the web.',
+      },
+      {
+        issue: 'Tool reports "Embedded ICC: None" on a PNG or JPEG',
+        solution: 'Many web-optimized exports strip ICC profile chunks (APP2 / iCCP) to save bytes. Unmanaged RGB files are typically assumed to be sRGB on screens, whereas commercial printers usually require an explicit CMYK ICC profile.',
+      },
+    ],
     faqs: [
       { question: 'Why can’t I just view the image in my web browser to check if it is CMYK?', answer: 'Web browsers automatically convert CMYK images to sRGB for display, masking the original file format. This tool inspects the binary file headers directly to reveal the true container color space.' },
       { question: 'Why must PSD mockups and web images be in RGB instead of CMYK?', answer: 'Web browsers and CSS rendering engines only support RGB (specifically sRGB). Slicing images from a CMYK Photoshop document results in dull, inaccurate color rendition in browsers. Always preflight your images with this tool and convert to sRGB before publishing to HTML or email.' },
@@ -747,6 +851,22 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     limitations: [
       'This is a numerical layout sizing calculator; it does not generate, impose, or modify vector or raster artwork files.',
       'Spine width adjustments for bound books, catalogs, or magazines require custom creep and wrap calculations depending on paper stock weight.',
+    ],
+    examples: [
+      {
+        title: 'A4 Flyer with 3 mm Standard Bleed',
+        input: 'Trim 210 × 297 mm + 3 mm bleed on all four sides',
+        result: 'Total Document Size: 216 × 303 mm (safe area 204 × 291 mm at 3 mm inset)',
+      },
+      {
+        title: 'US Business Card with 0.125 in Bleed',
+        input: 'Trim 3.5 × 2.0 in + 0.125 in bleed',
+        result: 'Total Document Size: 3.75 × 2.25 in',
+      },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local prepress geometry calculator' },
+      { label: 'Units & Presets', value: 'Millimeters (mm) and Inches (in) with A4, Letter, Business Card, and Postcard presets' },
     ],
     faqs: [
       { question: 'What is standard commercial print bleed?', answer: 'In metric regions, 3 mm is standard. In North America and imperial markets, 0.125 inches (1/8 inch) is standard for sheet-fed commercial printing.' },
@@ -1189,6 +1309,14 @@ export const imageToolPages: Record<string, ToolPageContent> = {
     interpretation: [
       'Rendered output dimensions reflect the content height at your chosen viewport width multiplied by the selected scale factor.',
       'PNG exports preserve alpha channel transparency for transparent container elements, while JPG exports composite the rendering onto an opaque white background.',
+    ],
+    specifications: [
+      { label: 'Rendering Engine', value: 'Isolated browser SVG foreignObject + HTML5 Canvas (no script execution)' },
+      { label: 'Viewport & Scale', value: 'Presets 800px / 1200px or custom 200–3840px width with 1× or 2× HiDPI scale' },
+      { label: 'Export Formats', value: 'Transparent PNG or white-background JPEG' },
+    ],
+    troubleshooting: [
+      { issue: 'External images or custom Google Fonts are missing in the exported image', solution: 'External HTTP/HTTPS fetches and @import rules are blocked inside the sandbox for privacy. Inline images as base64 Data URIs and use system fonts or embedded styles.' },
     ],
     limitations: [
       'JavaScript execution is disabled in the rendering sandbox for security; dynamic DOM mutations and client scripts will not run.',

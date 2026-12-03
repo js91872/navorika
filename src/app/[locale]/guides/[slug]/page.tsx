@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { languageDirection, languageNames, locales, type Language, isLocale } from '@/lib/i18n/config';
 import { webpPngGuideTranslations } from '@/lib/i18n/webpPngGuideContent';
+import { getIndexablePublicPageAlternates, getRouteIndexability } from '@/lib/seo/indexability';
 
 const slug = 'webp-to-png-guide';
 const articleUrl = (locale: Language) => locale === 'en'
@@ -20,15 +21,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug: requestedSlug } = await params;
   if (!isLocale(locale) || requestedSlug !== slug) notFound();
   const copy = webpPngGuideTranslations[locale];
-  const languages = Object.fromEntries(
-    (['en', ...locales] as Language[]).map((language) => [language, articleUrl(language)]),
-  );
-  languages['x-default'] = articleUrl('en');
+  const indexability = getRouteIndexability(`/${locale}/guides/${slug}`);
+  const languages = indexability.indexable ? getIndexablePublicPageAlternates(`/guides/${slug}`) : undefined;
   return {
     title: copy.title,
     description: copy.description,
     keywords: copy.keywords,
-    alternates: { canonical: articleUrl(locale), languages },
+    alternates: { canonical: articleUrl(locale), ...(languages ? { languages } : {}) },
+    robots: indexability.robots,
     authors: [{ name: 'Navorika Team', url: 'https://navorika.com' }],
     category: copy.category,
     openGraph: { type: 'article', url: articleUrl(locale), title: copy.title, description: copy.description, siteName: 'Navorika', publishedTime: '2026-11-13', modifiedTime: '2026-11-13', locale, images: [{ url: 'https://navorika.com/images/guides/webp-to-png-guide.webp', width: 1536, height: 857, alt: copy.title }] },

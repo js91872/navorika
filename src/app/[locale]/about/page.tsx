@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { isLocale, locales, publicPageAlternates } from '@/lib/i18n/config';
+import { isLocale, locales } from '@/lib/i18n/config';
+import { getIndexablePublicPageAlternates, getRouteIndexability } from '@/lib/seo/indexability';
 import { aboutContent } from '@/lib/i18n/trustPages';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { replaceStaticToolCounts } from '@/lib/i18n/dictionaries';
@@ -18,12 +19,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const content = replaceStaticToolCounts(aboutContent[locale], new Intl.NumberFormat(locale).format(TOTAL_ACTIVE_TOOLS));
+  const indexability = getRouteIndexability(`/${locale}/about`);
+  const languages = indexability.indexable ? getIndexablePublicPageAlternates('/about') : undefined;
   return {
     title: content.title,
     description: content.description,
+    robots: indexability.robots,
     alternates: {
       canonical: `https://navorika.com/${locale}/about`,
-      languages: publicPageAlternates('/about'),
+      ...(languages ? { languages } : {}),
     },
     openGraph: {
       title: content.title,

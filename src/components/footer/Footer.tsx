@@ -16,47 +16,52 @@ export default function Footer() {
           <div className="col-span-1 md:col-span-2">
             <Logo showTagline={true} size="lg" />
             <p className="mt-3 text-sm text-[#5b5b63] dark:text-[#a1a1aa] max-w-sm leading-relaxed">
-              Free, reliable online tools for daily work. Convert files, calculate quantities, and get things done quickly in your browser.
+              Free CAD, CorelDRAW interchange, print prepress, PDF, image, and developer utilities. Most tools process files locally in your browser with transparent limits.
             </p>
             <div className="mt-4">
               <SocialLinks />
             </div>
           </div>
 
-          {/* Navigation */}
+          {/* Core Clusters & Directory */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-[#18181b] dark:text-white mb-4">
-              Tools & Guides
+              Tools &amp; Hubs
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li>
-                <Link href="/" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
-                  Home
+                <Link href="/hubs/cad-print-vector" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
+                  CAD, Print &amp; Vector Hub
+                </Link>
+              </li>
+              <li>
+                <Link href="/tools/coreldraw-tools" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
+                  CorelDRAW Tools
+                </Link>
+              </li>
+              <li>
+                <Link href="/categories/pdf-tools" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
+                  PDF &amp; Document Tools
+                </Link>
+              </li>
+              <li>
+                <Link href="/categories/image-tools" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
+                  Image &amp; Vector Tools
+                </Link>
+              </li>
+              <li>
+                <Link href="/categories/developer-tools" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
+                  Developer Utilities
                 </Link>
               </li>
               <li>
                 <Link href="/tools" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
-                  All Tools
-                </Link>
-              </li>
-              <li>
-                <Link href="/categories" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
-                  Categories
+                  All Tools Directory
                 </Link>
               </li>
               <li>
                 <Link href="/guides" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
-                  Guides
-                </Link>
-              </li>
-              <li>
-                <Link href="/about" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
-                  About
-                </Link>
-              </li>
-              <li>
-                <Link href="/contact" className="text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] dark:hover:text-[#ef4444] transition-colors">
-                  Contact
+                  Technical Guides
                 </Link>
               </li>
             </ul>
