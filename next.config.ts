@@ -158,6 +158,11 @@ const nextConfig: NextConfig = {
         destination: '/tools/qr-code-generator',
         permanent: true,
       },
+      {
+        source: '/guides/can-chatgpt-make-videos/opengraph-image',
+        destination: '/images/guides/can-chatgpt-make-videos.png',
+        permanent: true,
+      },
     ];
   },
 };

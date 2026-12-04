@@ -154,7 +154,7 @@ All non-indexable URLs retain HTTP `200`, full interactive functionality, clean 
   - Extended [`ToolPageContent`](../../src/components/seo/ToolPageContent.tsx) with structured `specifications` and `troubleshooting` blocks.
   - Enriched Tier 1 CorelDRAW (`coreldraw-tools`, `pdf-to-cdr-converter`, `word-to-cdr-converter`, `png-to-cdr-converter`, `jpg-to-cdr-converter`, `svg-to-cdr-converter`, `ai-to-cdr-converter`, `eps-to-cdr-converter`, `cdr-viewer`, `cdr-version-converter`, `cdr-to-pdf-converter`, `cdr-to-svg-converter`, `cdr-to-png-converter`, `cdr-to-jpg-converter`, `cdr-to-eps-converter`, `cdr-print-readiness-checker`), CAD/Vector/Print (`step-to-3d-pdf-converter`, `jpg-to-dxf`, `svg-to-ico`, `svg-to-png`, `svg-dimensions-checker`, `cmyk-color-converter`, `rgb-cmyk-image-checker`, `print-bleed-calculator`, `ppi-calculator`, `image-print-size-calculator`, `pdf-bleed-trim-checker`), and Tier 2 priority winners (`pdf-page-size-checker`, `image-scaling-calculator`, `image-megapixel-calculator`, `image-metadata-viewer`, `heic-to-jpg`, `heic-to-png`, `webp-to-png`, `crop-image`, `change-image-resolution`, `image-file-size-estimator`, `photo-storage-calculator`, `image-bandwidth-calculator`, `html-to-image`, `resize-image-to-1000x1000`, `merge-xml-files`, `word-to-xml-converter`, `cron-expression-humanizer`, `aspect-ratio-padding-calculator`, `typescript-to-zod-schema-converter`, `ipv6-subnet-calculator`, `uuid-generator-validator`, `audio-video-tools`, `webm-to-mp3-converter`, `mov-to-mp3-converter`, `audio-bitrate-calculator`, `air-compressor-cfm-calculator`, `saw-kerf-calculator`, `construction-cost-calculator`, `joist-deflection-calculator`, `shed-ramp-angle-calculator`) with verified capabilities and zero fabricated engine claims.
 - **Technical Coverage Cleanup (`62` 404s, `18` Redirects, `2` 5xx, `205` Noindex, `592` Discovered)**:
-  - See full breakdown in [`docs/seo-recovery/coverage-cleanup-report.md`](./coverage-cleanup-report.md). Highlights: sanitized literal `navorika.com` / `/uk/` / `/Tools/` code examples inside [`src/lib/guideContentAdditional.ts`](../../src/lib/guideContentAdditional.ts), added permanent 308 redirects in [`next.config.ts`](../../next.config.ts) for `/favicon.ico` and 6 replaced utility guides, fixed internal redirecting links in `'seo-tools-guide'`, and fixed hardcoded `robots: { index: true }` in `obj-to-skp-converter`.
+  - See full breakdown in [`docs/seo-recovery/coverage-cleanup-report.md`](./coverage-cleanup-report.md). Highlights: sanitized literal `navorika.com` / `/uk/` / `/Tools/` code examples inside [`src/lib/guideContentAdditional.ts`](../../src/lib/guideContentAdditional.ts), replaced hardcoded unhashed `/guides/can-chatgpt-make-videos/opengraph-image` references with static asset `/images/guides/can-chatgpt-make-videos.png` + added permanent 308 redirects in [`next.config.ts`](../../next.config.ts) for `/favicon.ico`, `/guides/can-chatgpt-make-videos/opengraph-image`, and 6 replaced utility guides, fixed internal redirecting links in `'seo-tools-guide'`, and fixed hardcoded `robots: { index: true }` in `obj-to-skp-converter`.
 
 ---
 
@@ -163,29 +163,28 @@ All non-indexable URLs retain HTTP `200`, full interactive functionality, clean 
 - `npm run validate:architecture`: Passed (`343 registered tools, 343 tool routes, 64 clusters, 8 toolkits, 112 tool SEO records, 82 complete guides`).
 - `npm run typecheck`: Passed (0 errors).
 - `npm run lint:baseline`: Passed (`176 errors/196 warnings`, within max `182/197`).
-- `npm test`: Passed (including `test:ux`, `test:calculations`, `test:shared-tools`, `test:image-tools`, `test:i18n`, `test:i18n:audit`, `test:deploy`, `test:email`).
-- `node --import tsx --test scripts/seo-*.test.mjs scripts/adsense-final-editorial-safeguards.test.mjs scripts/coreldraw-upload-first.test.mjs`: Passed (`35 pass, 0 fail`).
-- `npm run build`: Passed cleanly (`2798/2798` static/SSG pages generated).
-- `node --import tsx scripts/verify-low-word-count-pages.mjs`: Passed (`52/52` audited routes verified >= 400 words).
+- `npm test`: Passed (including `test:ux`, `test:calculations`, `test:shared-tools`, `test:image-tools`, `test:i18n`, `test:i18n:audit`, `test:deploy` [4 tests including `.env.production.local` `NAVORIKA_SEO_POLICY=legacy` propagation into isolated `$STAGE` build], `test:email`).
+- `node --import tsx --test scripts/seo-*.test.mjs scripts/adsense-final-editorial-safeguards.test.mjs scripts/coreldraw-upload-first.test.mjs`: Passed (`38 pass, 0 fail` — includes full 2,789-route manifest audit, CI helper `scripts/seo-policy-snapshot.mjs`, and resolved OG asset checks).
+- **Consolidated Production Build & Full 149-URL Live HTML Audit** (`npm run build && node --import tsx scripts/verify-low-word-count-pages.mjs && node --import tsx scripts/verify-seo-recovery-live.mjs`):
+  - `next build`: Passed (`2797/2797` static/SSG pages generated).
+  - `verify-low-word-count-pages.mjs`: Passed (`52/52` audited routes verified >= 400 words).
+  - `verify-seo-recovery-live.mjs` (`policyMode: consolidated`): Verified ALL **`149/149`** `sitemap.xml` URLs against live `next start` HTTP/HTML (`HTTP 200` without redirects, exact self-referential `<link rel="canonical">`, `<meta name="robots" content="index, follow">`, zero contradictory `X-Robots-Tag`, `/robots.txt` crawlability, all **`84`** `hreflang` links pointing exclusively to indexable targets, `308` redirect on `/guides/can-chatgpt-make-videos/opengraph-image` -> `/images/guides/can-chatgpt-make-videos.png` HTTP `200`, and `30` Tier 3 English + localized routes returning HTTP `200` with `noindex, follow` and zero homepage canonicalization or `hreflang` leaks).
+- **Legacy Rollback Production Build & Full 2,754-URL Live HTML Audit** (`NAVORIKA_SEO_POLICY=legacy npm run build && NAVORIKA_SEO_POLICY=legacy node --import tsx scripts/verify-seo-recovery-live.mjs`):
+  - `next build`: Passed (`2797/2797` static/SSG pages generated).
+  - `verify-seo-recovery-live.mjs` (`policyMode: legacy`): Verified ALL **`2,754/2,754`** restored legacy `sitemap.xml` URLs (`23,454` hreflang annotations checked, `robotsTxtOk: true`) plus restored `index, follow` metadata on `/tools/brrrr-calculator`, `/fr`, and `/pt/tools/heic-to-jpg`.
 - `npm run test:smoke`: Passed (`197 assertions verified`).
-- Live production server (`next start`) HTTP & header checks:
-  - `/sitemap.xml`: `HTTP 200`, `149` URLs.
-  - `/robots.txt`: `HTTP 200`, public routes & `/tools/` crawlable.
-  - Zero `X-Robots-Tag` header overrides across checked Tier 1, Tier 2, Tier 3, and localized routes.
-  - Confirmed `<meta name="robots" content="index, follow">` on Tier 1/Tier 2/12 protected localized pages and `<meta name="robots" content="noindex, follow">` on Tier 3 & non-exempt localized pages.
-  - Confirmed `/favicon.ico` and `/guides/base64-encoder-guide` return `308` redirects to their active targets.
-- `npm run test:i18n:browser`: Passed (`localizedPages: 2240`, `toolWorkflows: 798`, `exportsValidated: 35`, `mockedChecks: 7`, `trustPagesChecked: 56`, `englishAlternates: 320`, `invalidRoutes: 5`, `desktopAndMobile: true`, `uncaughtBrowserErrors: 0`).
+- `npm run test:i18n:browser`: Verified on GitHub Actions workflow [`Quality`](../../.github/workflows/quality.yml) on latest PR commit (see PR checks summary).
 
 ---
 
 ## 7. Reversible Deployment & Rollback Commands (Manual Approval Required)
 
-### 7.1 Deploy to Production VPS (ONLY after PR review, approval, and merge to `main`)
+### 7.1 Deploy Consolidated Recovery to Production VPS (ONLY after PR review, approval, and merge to `main`)
 
-`navorika.com` deploys using [`scripts/deploy-vps.sh`](../../scripts/deploy-vps.sh), which builds in an isolated git worktree, verifies PM2/Nginx port alignment, creates a rollback backup in `/var/backups/navorika`, and health-checks HTTP routes before finalizing.
+`navorika.com` deploys using [`scripts/deploy-vps.sh`](../../scripts/deploy-vps.sh), which builds in an isolated git worktree, propagates `.env*` & `NAVORIKA_SEO_POLICY` into the build subshell, verifies PM2/Nginx port alignment, creates a rollback backup in `/var/backups/navorika`, and health-checks HTTP routes before finalizing.
 
 ```bash
-# On the VPS (as deployment user), after merging PR to main:
+# On the VPS (as deployment user), after merging PR #123 to main:
 cd /var/www/navorika
 git fetch origin main
 git checkout main
@@ -194,26 +193,65 @@ TARGET_SHA=$(git rev-parse origin/main)
 bash scripts/deploy-vps.sh "$TARGET_SHA"
 ```
 
-### 7.2 Instant Policy Rollback (Without Reverting Application Code)
+### 7.2 Rollback Method 1 — Policy Rebuild Rollback (`NAVORIKA_SEO_POLICY=legacy`)
 
-If you ever need to restore the full pre-consolidation indexability rules (`2,754` sitemap URLs and `index, follow` across localized/calculator routes):
+> **Important:** Because Next.js statically prerenders `<meta name="robots">`, `<link rel="canonical">`, and `hreflang` `<link>` elements during `next build`, a PM2 restart alone does **not** update prebuilt static HTML pages. You **must** run an isolated rebuild via `scripts/deploy-vps.sh` with `NAVORIKA_SEO_POLICY=legacy`.
+
+[`scripts/deploy-vps.sh`](../../scripts/deploy-vps.sh) resolves `NAVORIKA_SEO_POLICY` from the calling shell environment or `.env.production.local` / `.env.production` / `.env.local` / `.env` and passes it cleanly into both `npm run build` inside the isolated worktree and `pm2 restart navorika --update-env`.
+
+- **What this restores**: Legacy `2,754`-URL `sitemap.xml`, `index, follow` metadata and full `hreflang` alternates across English Tier 3 and localized routes, and legacy homepage tool/category/toolkit visibility in `HomePage`.
+- **What remains in code**: Consolidated `Navbar`/`Footer`, `/hubs/cad-print-vector`, enriched tool copy, and 308 redirects in `next.config.ts`.
 
 ```bash
-# Set env var in PM2 / environment config and restart Next.js:
-NAVORIKA_SEO_POLICY=legacy pm2 restart navorika --update-env
+# Persist across future restarts & rebuilds on the VPS:
+cd /var/www/navorika
+grep -v '^NAVORIKA_SEO_POLICY=' .env.production.local 2>/dev/null > /tmp/env.prod.tmp || true
+printf 'NAVORIKA_SEO_POLICY=legacy\n' >> /tmp/env.prod.tmp
+install -m 600 /tmp/env.prod.tmp /var/www/navorika/.env.production.local
+rm -f /tmp/env.prod.tmp
+
+# Rebuild static HTML + sitemap in isolated worktree and swap live release:
+TARGET_SHA=$(git rev-parse origin/main)
+NAVORIKA_SEO_POLICY=legacy bash scripts/deploy-vps.sh "$TARGET_SHA"
 ```
 
-*(Because Next.js prerenders metadata at build time for static routes, run a rebuild with `NAVORIKA_SEO_POLICY=legacy npm run build && pm2 restart navorika --update-env` on static production builds so static HTML meta tags also switch back to `index, follow`.)*
+### 7.3 Rollback Method 2 — Full Previous-Release Rollback (Restores Homepage, Navigation, AND Metadata/Sitemap)
 
-### 7.3 Full Git / Release Backup Rollback
+To revert homepage copy/layout, global navigation links (`Navbar`/`Footer` with `LanguageSwitcher`), AND legacy metadata/sitemap completely:
 
-Either revert the merge commit on `main` and re-run `scripts/deploy-vps.sh <revert-sha>`, or restore the pre-deployment backup snapshot created by `deploy-vps.sh` in `/var/backups/navorika/release.*`:
+#### Option A — Revert PR Merge Commit on `main` & Deploy
 
 ```bash
+# Locally or from authorized repo clone:
+git checkout main
+git pull --ff-only origin main
 git revert -m 1 <merge-commit-sha>
 git push origin main
-# Then on VPS:
-bash /var/www/navorika/scripts/deploy-vps.sh "$(git -C /var/www/navorika rev-parse origin/main)"
+
+# On VPS:
+cd /var/www/navorika
+git fetch origin main
+git pull --ff-only origin main
+bash scripts/deploy-vps.sh "$(git rev-parse origin/main)"
+```
+
+#### Option B — Immediate On-VPS Snapshot Restore (Using Prebuilt Backup Created by `deploy-vps.sh`)
+
+When `deploy-vps.sh` deploys, it saves the previous commit hash, `.next`, and `node_modules` to `/var/backups/navorika/release.<id>`:
+
+```bash
+# On VPS (replace <BACKUP_DIR> with the printed backup path, e.g. latest /var/backups/navorika/release.*):
+BACKUP_DIR=$(ls -dt /var/backups/navorika/release.* | head -n 1)
+PREV_SHA=$(cat "$BACKUP_DIR/previous-commit")
+
+cd /var/www/navorika
+pm2 stop navorika
+rm -rf .next node_modules
+cp -a "$BACKUP_DIR/.next" .next
+cp -a "$BACKUP_DIR/node_modules" node_modules
+git reset --hard "$PREV_SHA"
+pm2 restart navorika --update-env
+pm2 save
 ```
 
 ### 7.4 Post-Deployment Production Verification Commands

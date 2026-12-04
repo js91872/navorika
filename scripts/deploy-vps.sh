@@ -105,12 +105,31 @@ for ENVFILE in .env .env.local .env.production .env.production.local; do
   fi
 done
 
+if [ -z "${NAVORIKA_SEO_POLICY:-}" ]; then
+  for ENVFILE in .env.production.local .env.production .env.local .env; do
+    if [ -f "$STAGE/$ENVFILE" ]; then
+      POLICY_LINE=$(grep -E '^[[:space:]]*(export[[:space:]]+)?NAVORIKA_SEO_POLICY=' "$STAGE/$ENVFILE" | tail -n 1 || true)
+      if [ -n "$POLICY_LINE" ]; then
+        POLICY_VAL=${POLICY_LINE#*=}
+        POLICY_VAL=${POLICY_VAL%%#*}
+        POLICY_VAL=$(printf '%s' "$POLICY_VAL" | tr -d '[:space:]"'\''')
+        if [ -n "$POLICY_VAL" ]; then
+          export NAVORIKA_SEO_POLICY="$POLICY_VAL"
+          break
+        fi
+      fi
+    fi
+  done
+fi
+export NAVORIKA_SEO_POLICY="${NAVORIKA_SEO_POLICY:-consolidated}"
+echo "Building with NAVORIKA_SEO_POLICY=$NAVORIKA_SEO_POLICY"
+
 (
   cd "$STAGE"
   npm ci --include=dev --no-audit --no-fund
   npm run validate:architecture
   npm run test:i18n
-  NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
+  NAVORIKA_SEO_POLICY="$NAVORIKA_SEO_POLICY" NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
 )
 
 mkdir -p "$BACKUP_ROOT"

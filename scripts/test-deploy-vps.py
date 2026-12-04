@@ -115,6 +115,24 @@ fi
         self.assertIn('Rollback attempted', result.stdout)
         self.assertIn('restart navorika --update-env', self.log.read_text())
 
+    def test_seo_policy_env_propagates_to_isolated_build(self):
+        policy_log = self.root / 'policy-seen.log'
+        self.stub('npm', f'''
+if [ "$1" = ci ]; then
+  mkdir -p node_modules
+  printf new-deps > node_modules/marker
+elif [ "$1 $2" = "run build" ]; then
+  printf "%s\\n" "${{NAVORIKA_SEO_POLICY:-unset}}" >> "{policy_log}"
+  mkdir -p .next
+  printf new-build > .next/marker
+fi
+''')
+        (self.app / '.env.production.local').write_text('NAVORIKA_SEO_POLICY=legacy\n')
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('Building with NAVORIKA_SEO_POLICY=legacy', result.stdout)
+        self.assertEqual(policy_log.read_text().strip(), 'legacy')
+
 
 if __name__ == '__main__':
     unittest.main()

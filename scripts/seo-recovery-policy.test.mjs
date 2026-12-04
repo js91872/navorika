@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import sitemapModule from '../src/app/sitemap.ts';
 import robotsModule from '../src/app/robots.ts';
@@ -144,7 +145,7 @@ test('Tier 3 finance, health, pet, paper sizes, mac/iphone guides, and low-value
     'calorie-calculator',
     'caffeine-half-life-calculator',
     'cat-calorie-calculator',
-    'dog-age-calculator',
+    'dog-age-breed-specific-calculator',
     'water-tank-calculator',
     'cubic-yard-calculator',
     'roof-pitch-calculator',
@@ -267,4 +268,44 @@ test('Navigation consolidation removes Finance/Health links and global language 
   assert.ok(toolkits.length > 0);
   assert.ok(guidesMetadata.length > 0);
   assert.ok(imageToolPages['rgb-cmyk-image-checker']);
+});
+
+test('Full 2,789-route manifest matches centralized indexability policy cleanly', () => {
+  const manifest = JSON.parse(readFileSync('docs/seo-recovery/url-classification-manifest.json', 'utf8'));
+  assert.equal(manifest.length, 2789, 'Manifest must classify all 2,789 baseline routes');
+
+  let manifestIndexable = 0;
+  let manifestSitemap = 0;
+  for (const row of manifest) {
+    const decision = getRouteIndexability(row.url);
+    const expectedDirective = `${decision.robots.index ? 'index' : 'noindex'}, ${decision.robots.follow ? 'follow' : 'nofollow'}`;
+    assert.equal(row.proposed_indexability, expectedDirective, `Manifest robots mismatch on ${row.url}`);
+    assert.equal(row.sitemap_inclusion, decision.inSitemap, `Manifest sitemap mismatch on ${row.url}`);
+    if (decision.indexable) manifestIndexable++;
+    if (decision.inSitemap) manifestSitemap++;
+  }
+  assert.equal(manifestIndexable, 149);
+  assert.equal(manifestSitemap, 149);
+});
+
+test('CI helper scripts/seo-policy-snapshot.mjs runs cleanly without inline module eval', () => {
+  const raw = execFileSync(process.execPath, ['--import', 'tsx', 'scripts/seo-policy-snapshot.mjs'], {
+    encoding: 'utf8',
+  });
+  const snap = JSON.parse(raw);
+  assert.equal(snap.protectedLocalizedPaths.length, 12);
+  assert.deepEqual(new Set(snap.protectedLocalizedPaths), PROTECTED_LOCALIZED_TOOL_PATHS);
+  assert.equal(snap.englishTools['pdf-to-cdr-converter']?.indexable, true);
+  assert.equal(snap.englishTools['brrrr-calculator']?.indexable, false);
+});
+
+test('Resolved OpenGraph asset replaces broken /guides/can-chatgpt-make-videos/opengraph-image reference', () => {
+  assert.ok(existsSync('public/images/guides/can-chatgpt-make-videos.png'));
+  assert.equal(existsSync('src/app/(english)/guides/can-chatgpt-make-videos/opengraph-image.tsx'), false);
+  const guidePage = readFileSync('src/app/(english)/guides/can-chatgpt-make-videos/page.tsx', 'utf8');
+  const guidesHub = readFileSync('src/app/(english)/guides/page.tsx', 'utf8');
+  assert.doesNotMatch(guidePage, /\/guides\/can-chatgpt-make-videos\/opengraph-image/);
+  assert.doesNotMatch(guidesHub, /\/guides\/can-chatgpt-make-videos\/opengraph-image/);
+  assert.match(guidePage, /\/images\/guides\/can-chatgpt-make-videos\.png/);
+  assert.match(guidesHub, /\/images\/guides\/can-chatgpt-make-videos\.png/);
 });

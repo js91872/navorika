@@ -18,36 +18,7 @@ const dictionaries = Object.fromEntries(locales.map((locale) => [locale, JSON.pa
 const policySnapshot = JSON.parse(
   execFileSync(
     process.execPath,
-    [
-      '--import',
-      'tsx',
-      '--input-type=module',
-      '-e',
-      `
-      import {
-        PROTECTED_LOCALIZED_TOOL_PATHS,
-        TRUST_SLUGS,
-        getToolIndexability,
-        getProtectedLocalizedLocalesForTool,
-      } from './src/lib/seo/indexability.ts';
-      import { translatedTools } from './src/lib/i18n/config.ts';
-      const englishTools = Object.fromEntries(
-        translatedTools.map((slug) => {
-          const idx = getToolIndexability(slug);
-          return [slug, {
-            indexable: idx.indexable,
-            includeInSitemap: idx.inSitemap,
-            protectedLocales: getProtectedLocalizedLocalesForTool(slug),
-          }];
-        })
-      );
-      process.stdout.write(JSON.stringify({
-        protectedLocalizedPaths: [...PROTECTED_LOCALIZED_TOOL_PATHS],
-        trustSlugs: [...TRUST_SLUGS],
-        englishTools,
-      }));
-      `,
-    ],
+    ['--import', 'tsx', 'scripts/seo-policy-snapshot.mjs'],
     { encoding: 'utf8' },
   ),
 );
