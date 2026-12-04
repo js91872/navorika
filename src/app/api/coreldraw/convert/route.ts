@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { convertCorelFile } from '@/lib/converters/coreldraw/conversion-pipeline';
+import { convertPdfToExperimentalCdr } from '@/lib/converters/coreldraw/cdr-writer';
 import { withCorelJob } from '@/lib/converters/coreldraw/job-manager';
 import { rateLimit } from '@/lib/rateLimit';
 import { assertCorelUpload, CorelConversionError } from '@/lib/converters/coreldraw/validation';
@@ -26,15 +27,22 @@ export async function POST(request: Request) {
   if (!rateLimit(`coreldraw:${ip}`, 10, 60_000).success) return NextResponse.json({ error: 'Too many conversion requests. Please wait one minute and try again.' }, { status: 429, headers: { 'X-Robots-Tag': 'noindex, nofollow, noarchive' } });
   try {
     const form = await request.formData(); const file = form.get('file');
-    const kind = String(form.get('kind') ?? '') as ServerConversionKind; const inputFormat = String(form.get('inputFormat') ?? '') as CorelInputFormat; const output = String(form.get('output') ?? '') as CorelOutputFormat;
+    const kind = String(form.get('kind') ?? '') as ServerConversionKind; const inputFormat = String(form.get('inputFormat') ?? '') as CorelInputFormat; const rawOutput = String(form.get('output') ?? '');
     if (!(file instanceof File)) throw new CorelConversionError('Choose a file to convert.');
-    if (!kinds.has(kind) || !outputs.has(output)) throw new CorelConversionError('Unsupported conversion request.');
-    if (!rules[kind].inputs.includes(inputFormat) || !rules[kind].outputs.includes(output)) throw new CorelConversionError('The requested input/output combination is not allowed for this tool.');
+    if (!kinds.has(kind)) throw new CorelConversionError('Unsupported conversion request.');
+    const experimentalNativeCdr = kind === 'pdf-to-corel' && inputFormat === 'pdf' && rawOutput === 'cdr';
+    if (!experimentalNativeCdr) {
+      const output = rawOutput as CorelOutputFormat;
+      if (!outputs.has(output)) throw new CorelConversionError('Unsupported conversion request.');
+      if (!rules[kind].inputs.includes(inputFormat) || !rules[kind].outputs.includes(output)) throw new CorelConversionError('The requested input/output combination is not allowed for this tool.');
+    }
     const bytes = new Uint8Array(await file.arrayBuffer()); assertCorelUpload(file, inputFormat, bytes);
     if (inputFormat === 'docx' || (inputFormat === 'cdr' && bytes[0] === 0x50 && bytes[1] === 0x4b)) await assertSafeZipArchive(bytes);
     const converted = await withCorelJob(async (directory) => {
       const inputPath = join(/* turbopackIgnore: true */ directory, `${randomUUID()}.${inputFormat}`); await writeFile(inputPath, bytes);
-      const result = await convertCorelFile({ kind, inputPath, inputFormat, output, originalName: file.name, directory, quality: Number(form.get('quality') ?? 90), resolution: Number(form.get('resolution') ?? 150) });
+      const result = experimentalNativeCdr
+        ? await convertPdfToExperimentalCdr({ inputPath, originalName: file.name, directory })
+        : await convertCorelFile({ kind, inputPath, inputFormat, output: rawOutput as CorelOutputFormat, originalName: file.name, directory, quality: Number(form.get('quality') ?? 90), resolution: Number(form.get('resolution') ?? 150) });
       if ((await stat(result.path)).size > CORELDRAW_MAX_OUTPUT_BYTES) throw new CorelConversionError('The converted output exceeds the 60 MB response limit.', 413);
       return { ...result, bytes: await readFile(result.path) };
     });
