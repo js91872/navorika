@@ -1,4 +1,5 @@
 """Exercise deployment orchestration with local Git repositories and mocked services."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -38,21 +39,91 @@ class DeploymentTests(unittest.TestCase):
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         self.log = self.root / 'services.log'
-        self.stub('pm2', '''
-if [ "${1:-}" = jlist ]; then
-  printf '%s\\n' '[{"name":"navorika","pm2_env":{"args":["start","-p","3100"]}}]'
+        self.pm2_policy_log = self.root / 'pm2-policies.log'
+        self.pm2_state = self.root / 'pm2-current-policy.txt'
+        self.pm2_state.write_text('')
+
+        self.stub('pm2', f'''
+if [ "${{1:-}}" = jlist ]; then
+  CURR=$(cat "{self.pm2_state}" 2>/dev/null || true)
+  if [ -n "$CURR" ]; then
+    printf '[{{"name":"navorika","pm2_env":{{"args":["start","-p","3100"],"NAVORIKA_SEO_POLICY":"%s"}}}}]\\n' "$CURR"
+  else
+    printf '%s\\n' '[{{"name":"navorika","pm2_env":{{"args":["start","-p","3100"]}}}}]'
+  fi
 else
   printf "%s\\n" "$*" >> "$TEST_SERVICE_LOG"
+  if [ "${{1:-}}" = restart ]; then
+    printf "%s\\n" "${{NAVORIKA_SEO_POLICY:-unset}}" >> "{self.pm2_policy_log}"
+    printf "%s" "${{NAVORIKA_SEO_POLICY:-}}" > "{self.pm2_state}"
+  fi
 fi
 ''')
         self.stub('nginx', '''
 printf '%s\\n' 'server_name navorika.com www.navorika.com;' '    proxy_pass http://127.0.0.1:3100;'
 ''')
         self.stub('curl', '''
+OUT=""
+HDR=""
+URL=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) OUT="$2"; shift 2 ;;
+    -D) HDR="$2"; shift 2 ;;
+    -w) shift 2 ;;
+    --retry|--retry-delay|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) URL="$1"; shift ;;
+  esac
+done
+
 if [ "$TEST_FAILURE" = health ] && grep -q '^restart navorika --update-env$' "$TEST_SERVICE_LOG"; then
   exit 22
 fi
-printf "HTTP 200\\n"
+
+BODY=""
+HEADER_TEXT=$'HTTP/1.1 200 OK\\r\\nContent-Type: text/html; charset=utf-8\\r\\n'
+POLICY="${NAVORIKA_SEO_POLICY:-consolidated}"
+
+case "$URL" in
+  */sitemap.xml)
+    COUNT=149
+    if [ "$POLICY" = legacy ]; then COUNT=2754; fi
+    if [ "$TEST_FAILURE" = seo_sitemap ]; then COUNT=2754; fi
+    BODY=$(awk -v n="$COUNT" 'BEGIN { for (i=1; i<=n; i++) printf "<loc>https://navorika.com/u/%d</loc>", i }')
+    ;;
+  */robots.txt)
+    if [ "$TEST_FAILURE" = seo_robots_txt ]; then
+      BODY=$'User-agent: *\\nDisallow: /tools/\\nSitemap: https://navorika.com/sitemap.xml\\n'
+    else
+      BODY=$'User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: https://navorika.com/sitemap.xml\\n'
+    fi
+    ;;
+  */tools/bmr-calculator)
+    META="noindex, follow"
+    if [ "$POLICY" = legacy ]; then META="index, follow"; fi
+    if [ "$TEST_FAILURE" = seo_bmr_index ]; then META="index, follow"; fi
+    BODY="<html><head><meta name=\\"robots\\" content=\\"$META\\"/></head></html>"
+    ;;
+  *)
+    META="index, follow"
+    if [ "$TEST_FAILURE" = seo_home_noindex ] && [ "${URL##*:3100}" = "/" ]; then
+      META="noindex, follow"
+    fi
+    if [ "$TEST_FAILURE" = seo_xrobots ]; then
+      HEADER_TEXT="${HEADER_TEXT}"$'X-Robots-Tag: noindex\\r\\n'
+    fi
+    BODY="<html><head><meta name=\\"robots\\" content=\\"$META\\"/></head></html>"
+    ;;
+esac
+
+if [ -n "$HDR" ]; then printf '%s' "$HEADER_TEXT" > "$HDR"; fi
+if [ -n "$OUT" ] && [ "$OUT" != /dev/null ]; then
+  printf '%s' "$BODY" > "$OUT"
+elif [ "$OUT" != /dev/null ]; then
+  printf '%s' "$BODY"
+fi
+if [ "$OUT" = /dev/null ]; then printf "HTTP 200\\n"; fi
 ''')
         self.stub('npm', '''
 if [ "$1" = ci ]; then
@@ -79,16 +150,19 @@ fi
         path.write_text('#!/usr/bin/env bash\nset -eu\n' + body)
         path.chmod(0o755)
 
-    def deploy(self, failure=''):
+    def deploy(self, failure='', extra_env=None):
+        env = dict(self.env, TEST_FAILURE=failure)
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(['bash', str(DEPLOY), self.target], cwd=self.root,
-                              env=dict(self.env, TEST_FAILURE=failure),
-                              capture_output=True, text=True, timeout=30)
+                              env=env, capture_output=True, text=True, timeout=30)
 
     def assert_old_release(self):
         self.assertEqual((self.app / 'release-source.txt').read_text(), 'old-source')
         self.assertEqual((self.app / '.next/marker').read_text(), 'old-build')
         self.assertEqual((self.app / 'node_modules/marker').read_text(), 'old-deps')
         self.assertEqual(self.git(self.app, 'rev-parse', 'HEAD'), self.old)
+        self.assertEqual(self.git(self.app, 'branch', '--show-current'), 'main')
 
     def test_success_preserves_backup_and_installs_reviewed_release(self):
         result = self.deploy()
@@ -100,6 +174,7 @@ fi
         self.assertEqual((backup / '.next/marker').read_text(), 'old-build')
         self.assertEqual((backup / 'node_modules/marker').read_text(), 'old-deps')
         self.assertEqual((backup / 'previous-commit').read_text().strip(), self.old)
+        self.assertIn('SEO health check passed (consolidated): 149 sitemap URLs', result.stdout)
         self.assertIn('save', self.log.read_text())
 
     def test_build_failure_leaves_live_release_running_and_unchanged(self):
@@ -108,30 +183,47 @@ fi
         self.assert_old_release()
         self.assertNotIn('stop navorika', self.log.read_text())
 
-    def test_failed_health_check_restores_code_build_and_dependencies(self):
-        result = self.deploy('health')
+    def test_failed_health_check_restores_code_build_dependencies_and_policy(self):
+        self.pm2_state.write_text('legacy')
+        (self.app / '.env.production.local').write_text('NAVORIKA_SEO_POLICY=legacy\n')
+        result = self.deploy('health', extra_env={'NAVORIKA_SEO_POLICY': 'consolidated'})
         self.assertNotEqual(result.returncode, 0)
         self.assert_old_release()
         self.assertIn('Rollback attempted', result.stdout)
         self.assertIn('restart navorika --update-env', self.log.read_text())
+        self.assertEqual(self.pm2_policy_log.read_text().splitlines(), ['consolidated', 'legacy'])
+        self.assertEqual(self.pm2_state.read_text(), 'legacy')
+        self.assertEqual((self.app / '.env.production.local').read_text(), 'NAVORIKA_SEO_POLICY=legacy\n')
 
-    def test_seo_policy_env_propagates_to_isolated_build(self):
-        policy_log = self.root / 'policy-seen.log'
-        self.stub('npm', f'''
-if [ "$1" = ci ]; then
-  mkdir -p node_modules
-  printf new-deps > node_modules/marker
-elif [ "$1 $2" = "run build" ]; then
-  printf "%s\\n" "${{NAVORIKA_SEO_POLICY:-unset}}" >> "{policy_log}"
-  mkdir -p .next
-  printf new-build > .next/marker
-fi
-''')
+    def test_failed_seo_health_check_triggers_automatic_rollback(self):
+        self.pm2_state.write_text('consolidated')
+        for mode in ['seo_sitemap', 'seo_home_noindex', 'seo_xrobots', 'seo_robots_txt', 'seo_bmr_index']:
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.pm2_state.write_text('legacy')
+                result = self.deploy(mode, extra_env={'NAVORIKA_SEO_POLICY': 'consolidated'})
+                self.assertNotEqual(result.returncode, 0, mode)
+                self.assert_old_release()
+                self.assertIn('Rollback attempted', result.stdout)
+                self.assertEqual(self.pm2_state.read_text(), 'legacy')
+
+    def test_switching_between_legacy_and_consolidated_policies_succeeds(self):
         (self.app / '.env.production.local').write_text('NAVORIKA_SEO_POLICY=legacy\n')
-        result = self.deploy()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn('Building with NAVORIKA_SEO_POLICY=legacy', result.stdout)
-        self.assertEqual(policy_log.read_text().strip(), 'legacy')
+        legacy_res = self.deploy()
+        self.assertEqual(legacy_res.returncode, 0, legacy_res.stdout + legacy_res.stderr)
+        self.assertIn('Building with NAVORIKA_SEO_POLICY=legacy', legacy_res.stdout)
+        self.assertIn('SEO health check passed (legacy): 2754 sitemap URLs', legacy_res.stdout)
+        self.assertEqual(self.pm2_state.read_text(), 'legacy')
+
+        # Switch back cleanly from legacy -> consolidated using commit-pinned deploy script
+        (self.source / 'release-source.txt').write_text('third-release')
+        self.git(self.source, 'commit', '-am', 'Third release')
+        self.target = self.git(self.source, 'rev-parse', 'HEAD')
+        self.git(self.app, 'fetch', 'origin', 'main')
+        cons_res = self.deploy(extra_env={'NAVORIKA_SEO_POLICY': 'consolidated'})
+        self.assertEqual(cons_res.returncode, 0, cons_res.stdout + cons_res.stderr)
+        self.assertIn('SEO health check passed (consolidated): 149 sitemap URLs', cons_res.stdout)
+        self.assertEqual(self.pm2_state.read_text(), 'consolidated')
 
 
 if __name__ == '__main__':

@@ -37,8 +37,8 @@ Note: No separate drilldown `.xlsx` exports were present for `Page with redirect
 
 ## 3. `Server error (5xx)` — 2 URLs (`Coverage-2026-12-03.xlsx`)
 
-- No separate drilldown URL list was exported in `/home/jaspal/gsc-data/` for these 2 historical 5xx events.
-- Inspected all dynamic server/API routes (`src/app/api/**`, `src/app/(english)/guides/can-chatgpt-make-videos/opengraph-image.tsx`) and static/SSR pages. Verified error handling and status codes during Next.js production build and HTTP/Playwright smoke checks.
+- **Unverified**: No separate Search Console drilldown URL export was included in `/home/jaspal/gsc-data/` for these 2 historical 5xx events, so the exact two URLs remain unverified.
+- Inspected dynamic server/API routes (`src/app/api/**`) and static/SSR pages cleanly during Next.js production builds (`consolidated` and `legacy`) and HTTP/Playwright verification with zero runtime 5xx responses observed across checked routes.
 
 ---
 

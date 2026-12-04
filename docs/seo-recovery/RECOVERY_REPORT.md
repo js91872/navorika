@@ -154,7 +154,7 @@ All non-indexable URLs retain HTTP `200`, full interactive functionality, clean 
   - Extended [`ToolPageContent`](../../src/components/seo/ToolPageContent.tsx) with structured `specifications` and `troubleshooting` blocks.
   - Enriched Tier 1 CorelDRAW (`coreldraw-tools`, `pdf-to-cdr-converter`, `word-to-cdr-converter`, `png-to-cdr-converter`, `jpg-to-cdr-converter`, `svg-to-cdr-converter`, `ai-to-cdr-converter`, `eps-to-cdr-converter`, `cdr-viewer`, `cdr-version-converter`, `cdr-to-pdf-converter`, `cdr-to-svg-converter`, `cdr-to-png-converter`, `cdr-to-jpg-converter`, `cdr-to-eps-converter`, `cdr-print-readiness-checker`), CAD/Vector/Print (`step-to-3d-pdf-converter`, `jpg-to-dxf`, `svg-to-ico`, `svg-to-png`, `svg-dimensions-checker`, `cmyk-color-converter`, `rgb-cmyk-image-checker`, `print-bleed-calculator`, `ppi-calculator`, `image-print-size-calculator`, `pdf-bleed-trim-checker`), and Tier 2 priority winners (`pdf-page-size-checker`, `image-scaling-calculator`, `image-megapixel-calculator`, `image-metadata-viewer`, `heic-to-jpg`, `heic-to-png`, `webp-to-png`, `crop-image`, `change-image-resolution`, `image-file-size-estimator`, `photo-storage-calculator`, `image-bandwidth-calculator`, `html-to-image`, `resize-image-to-1000x1000`, `merge-xml-files`, `word-to-xml-converter`, `cron-expression-humanizer`, `aspect-ratio-padding-calculator`, `typescript-to-zod-schema-converter`, `ipv6-subnet-calculator`, `uuid-generator-validator`, `audio-video-tools`, `webm-to-mp3-converter`, `mov-to-mp3-converter`, `audio-bitrate-calculator`, `air-compressor-cfm-calculator`, `saw-kerf-calculator`, `construction-cost-calculator`, `joist-deflection-calculator`, `shed-ramp-angle-calculator`) with verified capabilities and zero fabricated engine claims.
 - **Technical Coverage Cleanup (`62` 404s, `18` Redirects, `2` 5xx, `205` Noindex, `592` Discovered)**:
-  - See full breakdown in [`docs/seo-recovery/coverage-cleanup-report.md`](./coverage-cleanup-report.md). Highlights: sanitized literal `navorika.com` / `/uk/` / `/Tools/` code examples inside [`src/lib/guideContentAdditional.ts`](../../src/lib/guideContentAdditional.ts), replaced hardcoded unhashed `/guides/can-chatgpt-make-videos/opengraph-image` references with static asset `/images/guides/can-chatgpt-make-videos.png` + added permanent 308 redirects in [`next.config.ts`](../../next.config.ts) for `/favicon.ico`, `/guides/can-chatgpt-make-videos/opengraph-image`, and 6 replaced utility guides, fixed internal redirecting links in `'seo-tools-guide'`, and fixed hardcoded `robots: { index: true }` in `obj-to-skp-converter`.
+  - See full breakdown in [`docs/seo-recovery/coverage-cleanup-report.md`](./coverage-cleanup-report.md). Highlights: sanitized literal `navorika.com` / `/uk/` / `/Tools/` code examples inside [`src/lib/guideContentAdditional.ts`](../../src/lib/guideContentAdditional.ts), replaced hardcoded unhashed `/guides/can-chatgpt-make-videos/opengraph-image` references with static asset `/images/guides/can-chatgpt-make-videos.png` + added permanent 308 redirects in [`next.config.ts`](../../next.config.ts) for `/favicon.ico`, `/guides/can-chatgpt-make-videos/opengraph-image`, and 6 replaced utility guides, fixed internal redirecting links in `'seo-tools-guide'`, and fixed hardcoded `robots: { index: true }` in `obj-to-skp-converter`. The 2 historical `Server error (5xx)` URLs reported in `Coverage-2026-12-03.xlsx` remain **unverified** because no separate GSC drilldown export was available in `/home/jaspal/gsc-data/`.
 
 ---
 
@@ -181,16 +181,20 @@ All non-indexable URLs retain HTTP `200`, full interactive functionality, clean 
 
 ### 7.1 Deploy Consolidated Recovery to Production VPS (ONLY after PR review, approval, and merge to `main`)
 
-`navorika.com` deploys using [`scripts/deploy-vps.sh`](../../scripts/deploy-vps.sh), which builds in an isolated git worktree, propagates `.env*` & `NAVORIKA_SEO_POLICY` into the build subshell, verifies PM2/Nginx port alignment, creates a rollback backup in `/var/backups/navorika`, and health-checks HTTP routes before finalizing.
+> **Important Deployment Safety Rule:** Do **not** run `git pull` on `/var/www/navorika` before executing [`scripts/deploy-vps.sh`](../../scripts/deploy-vps.sh). Running `git pull` prematurely advances the active production `HEAD` before `deploy-vps.sh` records `PREVIOUS=$(git rev-parse HEAD)` and backs up the running release. Always fetch `origin/main` only, resolve `TARGET_SHA`, and execute `scripts/deploy-vps.sh` directly from the reviewed target commit (`bash <(git show "$TARGET_SHA:scripts/deploy-vps.sh") "$TARGET_SHA"`).
+
+[`scripts/deploy-vps.sh`](../../scripts/deploy-vps.sh):
+- Preserves the active production `HEAD` until the isolated git worktree (`mktemp -d`), `.env*` propagation, `NAVORIKA_SEO_POLICY` build, and architecture/i18n checks succeed.
+- Saves `previous-commit`, `previous-seo-policy`, `.env*`, `.next`, and `node_modules` into `/var/backups/navorika/release.*`.
+- Executes HTTP health checks plus automated pre-finalization **SEO health checks** against `127.0.0.1:$PM2_PORT` (verifying `149` sitemap URLs, `robots.txt` crawlability, zero contradictory `X-Robots-Tag` headers, `index, follow` on `/`, `/tools/pdf-to-cdr-converter`, `/tools/step-to-3d-pdf-converter`, `/tools/rgb-cmyk-image-checker`, and `/ru/tools/pdf-to-cdr-converter`, and `noindex, follow` on `/tools/bmr-calculator`).
+- Automatically rolls back code (`branch main`), `.next`, `node_modules`, `.env*`, and the previous `NAVORIKA_SEO_POLICY` if any HTTP or SEO health check fails.
 
 ```bash
-# On the VPS (as deployment user), after merging PR #123 to main:
+# On the Debian VPS (as deployment user), after PR #123 is approved & merged to main:
 cd /var/www/navorika
 git fetch origin main
-git checkout main
-git pull --ff-only origin main
 TARGET_SHA=$(git rev-parse origin/main)
-bash scripts/deploy-vps.sh "$TARGET_SHA"
+bash <(git show "$TARGET_SHA:scripts/deploy-vps.sh") "$TARGET_SHA"
 ```
 
 ### 7.2 Rollback Method 1 — Policy Rebuild Rollback (`NAVORIKA_SEO_POLICY=legacy`)
@@ -203,23 +207,24 @@ bash scripts/deploy-vps.sh "$TARGET_SHA"
 - **What remains in code**: Consolidated `Navbar`/`Footer`, `/hubs/cad-print-vector`, enriched tool copy, and 308 redirects in `next.config.ts`.
 
 ```bash
-# Persist across future restarts & rebuilds on the VPS:
+# Persist across future restarts & rebuilds on the Debian VPS without advancing HEAD prematurely:
 cd /var/www/navorika
+git fetch origin main
 grep -v '^NAVORIKA_SEO_POLICY=' .env.production.local 2>/dev/null > /tmp/env.prod.tmp || true
 printf 'NAVORIKA_SEO_POLICY=legacy\n' >> /tmp/env.prod.tmp
 install -m 600 /tmp/env.prod.tmp /var/www/navorika/.env.production.local
 rm -f /tmp/env.prod.tmp
 
-# Rebuild static HTML + sitemap in isolated worktree and swap live release:
+# Rebuild static HTML + sitemap in isolated worktree from target commit and swap live release:
 TARGET_SHA=$(git rev-parse origin/main)
-NAVORIKA_SEO_POLICY=legacy bash scripts/deploy-vps.sh "$TARGET_SHA"
+NAVORIKA_SEO_POLICY=legacy bash <(git show "$TARGET_SHA:scripts/deploy-vps.sh") "$TARGET_SHA"
 ```
 
 ### 7.3 Rollback Method 2 — Full Previous-Release Rollback (Restores Homepage, Navigation, AND Metadata/Sitemap)
 
 To revert homepage copy/layout, global navigation links (`Navbar`/`Footer` with `LanguageSwitcher`), AND legacy metadata/sitemap completely:
 
-#### Option A — Revert PR Merge Commit on `main` & Deploy
+#### Option A — Revert PR Merge Commit on `main` & Deploy Safely
 
 ```bash
 # Locally or from authorized repo clone:
@@ -228,29 +233,42 @@ git pull --ff-only origin main
 git revert -m 1 <merge-commit-sha>
 git push origin main
 
-# On VPS:
+# On Debian VPS (fetch only; deploy-vps.sh handles advancing main safely after isolated build):
 cd /var/www/navorika
 git fetch origin main
-git pull --ff-only origin main
-bash scripts/deploy-vps.sh "$(git rev-parse origin/main)"
+TARGET_SHA=$(git rev-parse origin/main)
+bash <(git show "$TARGET_SHA:scripts/deploy-vps.sh") "$TARGET_SHA"
 ```
 
 #### Option B — Immediate On-VPS Snapshot Restore (Using Prebuilt Backup Created by `deploy-vps.sh`)
 
-When `deploy-vps.sh` deploys, it saves the previous commit hash, `.next`, and `node_modules` to `/var/backups/navorika/release.<id>`:
+When `deploy-vps.sh` deploys, it saves the previous commit hash, `previous-seo-policy`, `.env*` snapshot, `.next`, and `node_modules` to `/var/backups/navorika/release.<id>`:
 
 ```bash
-# On VPS (replace <BACKUP_DIR> with the printed backup path, e.g. latest /var/backups/navorika/release.*):
+# On Debian VPS (restores prebuilt backup snapshot, .env*, SEO policy, and branch main):
 BACKUP_DIR=$(ls -dt /var/backups/navorika/release.* | head -n 1)
 PREV_SHA=$(cat "$BACKUP_DIR/previous-commit")
+RESTORE_POLICY=$(cat "$BACKUP_DIR/previous-seo-policy" 2>/dev/null || echo consolidated)
+if [ "$RESTORE_POLICY" = "__UNSET__" ] || [ -z "$RESTORE_POLICY" ]; then
+  RESTORE_POLICY="consolidated"
+fi
 
 cd /var/www/navorika
 pm2 stop navorika
 rm -rf .next node_modules
 cp -a "$BACKUP_DIR/.next" .next
 cp -a "$BACKUP_DIR/node_modules" node_modules
-git reset --hard "$PREV_SHA"
-pm2 restart navorika --update-env
+if [ -d "$BACKUP_DIR/env" ]; then
+  for ENVFILE in .env .env.local .env.production .env.production.local; do
+    if [ -f "$BACKUP_DIR/env/$ENVFILE" ]; then
+      install -m 600 "$BACKUP_DIR/env/$ENVFILE" "/var/www/navorika/$ENVFILE"
+    else
+      rm -f "/var/www/navorika/$ENVFILE"
+    fi
+  done
+fi
+git checkout -B main "$PREV_SHA"
+NAVORIKA_SEO_POLICY="$RESTORE_POLICY" pm2 restart navorika --update-env
 pm2 save
 ```
 
