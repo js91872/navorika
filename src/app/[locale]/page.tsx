@@ -4,7 +4,8 @@ import { Shield, Zap, Lock, Sparkles, Users } from 'lucide-react';
 import LocalizedCatalog from '@/components/i18n/LocalizedCatalog';
 import { getDictionary } from '@/lib/i18n/dictionaries';
 import { TOTAL_ACTIVE_TOOLS } from '@/data/registry';
-import { isLocale, languageAlternates } from '@/lib/i18n/config';
+import { isLocale } from '@/lib/i18n/config';
+import { getIndexableLanguageAlternates, getRouteIndexability } from '@/lib/seo/indexability';
 
 export async function generateMetadata({
   params,
@@ -14,10 +15,13 @@ export async function generateMetadata({
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
   const d = await getDictionary(locale);
+  const indexability = getRouteIndexability(`/${locale}`);
+  const languages = indexability.indexable ? getIndexableLanguageAlternates() : undefined;
   return {
     title: d.ui.title,
     description: d.ui.intro,
-    alternates: { canonical: `https://navorika.com/${locale}`, languages: languageAlternates() },
+    alternates: { canonical: `https://navorika.com/${locale}`, ...(languages ? { languages } : {}) },
+    robots: indexability.robots,
     openGraph: {
       title: d.ui.title,
       description: d.ui.intro,

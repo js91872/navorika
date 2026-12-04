@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Tool from './Tool';
+import { getToolIndexability } from '@/lib/seo/indexability';
 
 export const metadata: Metadata = {
   title: 'Nested JSON to CSV Converter – Flatten JSON Online | Navorika',
   description: 'Convert nested JSON arrays and objects into CSV or TSV locally in your browser. Preview columns, choose array handling, and download without uploading files.',
   alternates: { canonical: 'https://navorika.com/tools/json-to-csv-converter' },
+  robots: getToolIndexability('json-to-csv-converter').robots,
 };
 
 export default function Page() {

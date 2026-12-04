@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import ExpansionToolPage from '@/components/tools/ExpansionToolPage';
 import GenerationCalculator from '@/components/tools/GenerationCalculator';
+import { getToolIndexability } from '@/lib/seo/indexability';
 
 export const metadata = {
   title: 'What Generation Am I? Generation Calculator by Birth Year | Navorika',
   description: 'What generation am I? Find Gen Z, Millennial, Gen X, Boomer or Gen Alpha by birth year. See generation years and download a free shareable JPG or PDF pass.',
   keywords: ['what generation am i', 'which generation am i', 'generation calculator', 'generation by birth year', 'generation chart by year', 'generation names and years', 'what generation am i if i was born in 1985', 'what generation am i 1998', 'what generation am i 1999', 'gen z age range', 'millennial birth years', 'gen alpha years'],
   alternates: { canonical: 'https://navorika.com/tools/what-generation-am-i' },
+  robots: getToolIndexability('what-generation-am-i').robots,
 };
 export default function Page(){
 return <ExpansionToolPage category="everyday-calculators" eyebrow="Free generation finder" title="What Generation Am I? Generation Calculator" description="Find your generation by birth year and create a shareable purple-and-gold generation pass." slug="what-generation-am-i">

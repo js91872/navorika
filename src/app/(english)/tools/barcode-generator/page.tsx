@@ -1,10 +1,13 @@
 import Link from 'next/link';
 import ExpansionToolPage from '@/components/tools/ExpansionToolPage';
 import BarcodeStudio from '@/components/tools/BarcodeStudio';
+import { getToolIndexability } from '@/lib/seo/indexability';
 
 export const metadata = {
  title: 'Free Barcode Generator Online | Code 128, UPC, EAN & Bulk CSV | Navorika',
  description: 'Create Code 128, Code 39, EAN-13 and UPC-A barcodes free. Export PNG or SVG and generate up to 1,000 barcodes from CSV locally in your browser.',
+ alternates: { canonical: 'https://navorika.com/tools/barcode-generator' },
+ robots: getToolIndexability('barcode-generator').robots,
 };
 const faqs = [
  {q:'Is the barcode generator really free?',a:'Yes. Create individual barcodes and generate up to 1,000 barcodes in a single CSV batch without an account or payment.'},

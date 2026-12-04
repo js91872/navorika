@@ -47,6 +47,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
       'Wrapper mode preserves each source root as a separate child beneath the new wrapper element.',
       'The downloaded file contains the complete result even when the on-screen preview is shortened.'
     ],
+    specifications: [
+      { label: 'Processing Mode', value: '100% browser-based XML DOM parsing and serialization (no upload)' },
+      { label: 'Input Limits', value: 'Up to 500 XML files or 10 MB combined payload size' },
+    ],
+    troubleshooting: [
+      { issue: 'Matching-root merge reports mismatched namespaces or attributes', solution: 'Ensure all input XML files share the exact same root element name and XML namespace URI, or switch to wrapper-root merge mode to group heterogeneous feeds under a new parent element.' },
+    ],
     limitations: [
       'The maximum combined input size is 10 MB and the maximum number of files is 500.',
       'Matching-root mode does not attempt to reconcile incompatible schemas, root attributes, namespace designs, or conflicting business records.',
@@ -99,6 +106,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
     formula: [{ title: 'Clean structured XML', body: 'Document order, headings, paragraphs, list items, tables, and basic external hyperlinks are mapped to a compact XML vocabulary.' }, { title: 'Raw WordprocessingML', body: 'The original word/document.xml ZIP part is returned without simplifying Word-specific markup.' }],
     steps: ['Choose a .docx file up to 10 MB.', 'Select clean XML or raw WordprocessingML.', 'Run extraction and inspect the preview.', 'Download the validated .xml output.'],
     interpretation: ['Clean XML is intended for content inspection and integration, not round-trip reproduction of the original page design.', 'Raw output requires knowledge of the Office Open XML WordprocessingML vocabulary.'],
+    specifications: [
+      { label: 'Supported Input', value: 'Valid Office Open XML (.docx) packages up to 10 MB' },
+      { label: 'Extraction Modes', value: 'Clean structured XML content model or raw word/document.xml WordprocessingML' },
+    ],
+    troubleshooting: [
+      { issue: 'Legacy .doc file is rejected on upload', solution: 'This extractor parses modern ZIP-based .docx packages locally without server Office binaries. Re-save legacy .doc documents as .docx in Word or LibreOffice before extracting XML.' },
+    ],
     limitations: ['Legacy binary .doc files are explicitly unsupported.', 'Clean mode omits images, exact layout, headers, footers, comments, tracked changes, footnotes, and advanced styles. Encrypted, malformed, suspicious, or incomplete packages are rejected.'],
     faqs: [{ question: 'Can it convert old .doc files?', answer: 'No. Open the file in Word or compatible software, save it as .docx, and then use this tool.' }, { question: 'What is raw mode?', answer: 'It extracts the main word/document.xml part directly from the DOCX package.' }, { question: 'Does the file leave my device?', answer: 'No. ZIP inspection and XML extraction run locally in your browser.' }],
     relatedTools: [{ slug: 'xml-to-word-converter', name: 'XML to Word Converter' }, { slug: 'markup-formatter', name: 'Markup Formatter' }, { slug: 'extract-pdf-text', name: 'Extract PDF Text' }], relatedGuides: [],
@@ -493,6 +507,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
       'For example, 0 9 * * 1-5 represents a job scheduled at 9:00 AM on weekdays.',
       'Upcoming run times are displayed in the browser device’s local time zone.',
     ],
+    specifications: [
+      { label: 'Syntax Support', value: 'Standard 5-field POSIX cron (minute, hour, day-of-month, month, day-of-week)' },
+      { label: 'Schedule Preview', value: 'Plain-English translation plus next 5 computed run timestamps in local TZ & UTC' },
+    ],
+    troubleshooting: [
+      { issue: '6-field cron expression with seconds triggers a validation error', solution: 'This parser targets standard 5-field Linux/POSIX crontab syntax rather than Quartz 6/7-field formats. Omit the leading seconds field before validating.' },
+    ],
     limitations: [
       'This interface intentionally accepts standard five-field cron syntax only.',
       'Some platforms use Quartz or provider-specific cron syntax with seconds, years, or special restrictions that may behave differently.',
@@ -558,6 +579,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
     interpretation: [
       'A 16:9 ratio produces 56.25% vertical padding when the classic responsive-padding technique is used.',
       'Modern browsers support the CSS aspect-ratio property, which is usually simpler than the older padding technique.',
+    ],
+    specifications: [
+      { label: 'Aspect Math', value: 'Greatest common divisor ratio reduction and padding-top % = height ÷ width × 100' },
+      { label: 'CSS Outputs', value: 'Modern native aspect-ratio rule plus legacy padding-bottom container snippet' },
+    ],
+    troubleshooting: [
+      { issue: 'Legacy padding-top container stretches vertically on wide screens', solution: 'Percentage padding in CSS resolves against the parent element width. Wrap the responsive container inside a constrained max-width parent when capping display height.' },
     ],
     limitations: [
       'Width and height must both be greater than zero.',
@@ -1160,6 +1188,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
       'z.infer<typeof Schema> automatically generates the matching static TypeScript type from the runtime validator.',
       'Enums and unions ensure incoming runtime data strictly matches allowed values before downstream processing.'
     ],
+    specifications: [
+      { label: 'Parser Safety', value: 'Static text/AST token inspection in browser; zero eval() or dynamic code execution' },
+      { label: 'Supported Constructs', value: 'Interfaces, object type aliases, primitives, arrays, nested objects, unions, and optional/nullable fields' },
+    ],
+    troubleshooting: [
+      { issue: 'Generic types like Paginated<T> emit a warning comment', solution: 'TypeScript generics require runtime type arguments that do not exist at static definition time. Replace generic wrappers with a concrete Zod factory function z.object({ items: z.array(itemSchema) }).' },
+    ],
     limitations: [
       'Advanced TypeScript type-system features (generics, conditional types, mapped types) are unsupported and flagged with warnings.',
       'Generated schemas are structural starters that should be reviewed and augmented with domain constraints (.min, .email).',
@@ -1364,6 +1399,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
       'A /48 assignment divided into /64 subnets yields 16 subnet bits, providing 65,536 individual /64 subnets.',
       'Each standard /64 network provides 64 interface bits, accommodating 18,446,744,073,709,551,616 addresses.',
       'Unlike IPv4 where host counts are tightly budgeted, IPv6 allocation emphasizes hierarchical routing efficiency and SLAAC compatibility rather than address conservation.'
+    ],
+    specifications: [
+      { label: 'Precision Engine', value: 'Exact 128-bit JavaScript BigInt arithmetic (avoids 2⁵³ Number precision loss)' },
+      { label: 'Scope', value: 'Prefix bits (0–128), child subnet count, interface bits, and per-subnet capacity' },
+    ],
+    troubleshooting: [
+      { issue: 'Calculated /64 address count displays 18 quintillion addresses', solution: 'This reflects the full 64-bit interface identifier space defined by RFC 4291 and SLAAC (RFC 4862). Do not reserve smaller LAN prefixes below /64 if SLAAC auto-configuration is required.' },
     ],
     limitations: [
       'IPv6 does not use IPv4-style broadcast addresses or subnet masks; prefix lengths describe boundary masks.',
@@ -1772,6 +1814,13 @@ export const developerToolPages: Record<string, ToolPageContent> = {
     interpretation: [
       'UUID v4 provides 122 bits of cryptographic entropy, making collisions virtually impossible.',
       'UUID v7 includes a 48-bit millisecond timestamp in the leading bits; this generally improves insertion locality in time-ordered database indexes compared with random v4 IDs.',
+    ],
+    specifications: [
+      { label: 'UUID Versions', value: 'RFC 4122 v4 (random 122-bit CSPRNG) and RFC 9562 v7 (48-bit Unix ms timestamp)' },
+      { label: 'Bulk Output Formats', value: 'Up to 100 identifiers formatted as plain list, JSON array, or SQL VALUES' },
+    ],
+    troubleshooting: [
+      { issue: 'Validator cannot extract a creation timestamp from a pasted UUID', solution: 'Only UUID v7 (and legacy v1) encode timestamps in the bit layout; random UUID v4 strings do not carry creation time metadata.' },
     ],
     limitations: [
       'UUID generation relies on the client system entropy pool via the Web Crypto API.',

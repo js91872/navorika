@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import { publicPageAlternates } from '@/lib/i18n/config';
+import { getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
+
+const contactLanguages = getIndexablePublicPageAlternates('/contact');
 
 export const metadata: Metadata = {
   title: 'Contact Navorika – Tool Help, Feedback & Bug Reports',
   description: 'Contact Navorika about a calculator, file tool, incorrect result, privacy question, bug report, or suggestion for a new online tool.',
   alternates: {
     canonical: 'https://navorika.com/contact',
-    languages: publicPageAlternates('/contact'),
+    ...(contactLanguages ? { languages: contactLanguages } : {}),
   },
   openGraph: {
     type: 'website',

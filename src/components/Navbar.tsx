@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { Menu, X, Sun, Moon, Search } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import Logo from '@/components/ui/Logo';
-import LanguageSwitcher from '@/components/i18n/LanguageSwitcher';
 import styles from './Navbar.module.css';
 
 interface NavbarProps {
@@ -19,29 +18,39 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
   const { resolvedTheme, setTheme } = useTheme();
 
   const navLinks = [
+    { href: '/hubs/cad-print-vector#cad-step', label: 'CAD & 3D Tools' },
+    { href: '/tools/coreldraw-tools', label: 'CorelDRAW Tools' },
+    { href: '/hubs/cad-print-vector#print-prepress', label: 'Print & Prepress' },
+    { href: '/categories/pdf-tools', label: 'PDF & Documents' },
+    { href: '/categories/image-tools', label: 'Image & Vector Tools' },
+    { href: '/categories/developer-tools', label: 'Developer Tools' },
+  ];
+
+  const mobileLinks = [
+    ...navLinks,
     { href: '/tools', label: 'All Tools' },
-    { href: '/categories', label: 'Categories' },
     { href: '/guides', label: 'Guides' },
     { href: '/about', label: 'About' },
     { href: '/contact', label: 'Contact' },
   ];
 
   const isActive = (href: string) => {
-    if (href === '/') return pathname === '/';
-    return pathname.startsWith(href);
+    const cleanHref = href.split('#')[0];
+    if (cleanHref === '/') return pathname === '/';
+    return pathname === cleanHref || pathname.startsWith(`${cleanHref}/`);
   };
 
   return (
     <header className="sticky top-0 z-50 bg-white dark:bg-[#18181b] border-b border-[#e5e5e8] dark:border-[#27272a] shadow-xs transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-2 min-[360px]:px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 sm:h-18">
+        <div className="flex items-center justify-between h-16 sm:h-18 gap-3">
           {/* Preserve existing Navorika logo */}
           <div className={`shrink-0 ${styles.brand}`}>
             <Logo size="md" />
           </div>
 
           {/* Desktop Navigation */}
-          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-6 text-sm font-semibold">
+          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-4 xl:gap-5 text-xs xl:text-sm font-semibold whitespace-nowrap">
             {navLinks.map((link) => (
               <Link
                 key={link.href}
@@ -57,9 +66,8 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
             ))}
           </nav>
 
-          {/* Right side controls in exact order: Language, Search, Theme, Mobile Menu */}
+          {/* Right side controls: Search, Theme, Mobile Menu */}
           <div className="flex shrink-0 items-center gap-0 sm:gap-2">
-            <LanguageSwitcher locale="en" />
 
             <button
               type="button"
@@ -99,7 +107,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
       {isOpen && (
         <div className="lg:hidden bg-white dark:bg-[#18181b] border-t border-[#e5e5e8] dark:border-[#27272a] shadow-md animate-in slide-in-from-top-1 duration-150">
           <nav aria-label="Mobile navigation" className="px-4 py-3 space-y-1">
-            {navLinks.map((link) => (
+            {mobileLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}

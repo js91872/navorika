@@ -42,6 +42,22 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Proprietary CorelDRAW features such as dynamic artistic media, contour blends, live transparency lenses, and non-standard color palettes may be simplified or flattened when exporting to open formats.',
       'Exact typography depends on local font availability; missing fonts are substituted by the importing application unless text was converted to curves.',
     ],
+    specifications: [
+      { label: 'CDR Container Support', value: 'Legacy RIFF streams (CorelDRAW 3–X3) and ZIP XML/object containers (CorelDRAW X4–2024)' },
+      { label: 'Upload & Sandbox Limits', value: '15 MB max file size, 50 PDF pages max, 600 ZIP entries / 60 MB expanded archive limit, 30s timeout' },
+      { label: 'Interchange Outputs', value: 'Standards-compliant PDF, first-page SVG, first-page EPS, and 72–600 DPI PNG/JPG previews' },
+      { label: 'Processing & Privacy', value: 'Local browser inspection for raster prep and CDR headers; isolated temporary server workspaces auto-deleted after conversion' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'CorelDRAW refuses to open an exported file or reports an invalid file error',
+        solution: 'Never rename a PDF, SVG, PNG, or JPG extension to .cdr. Instead, open CorelDRAW and use File → Import (Ctrl+I) to place the downloaded PDF, SVG, or EPS file onto your canvas, then choose File → Save As (*.cdr).',
+      },
+      {
+        issue: 'CDR Viewer fails on a brand-new CorelDRAW 2023/2024 file',
+        solution: 'Open-source libcdr filters do not cover every proprietary feature introduced in the newest CorelDRAW releases. Check the file container with the CDR Version Checker, or ask the sender to export a PDF/X-4 or down-saved CDR copy.',
+      },
+    ],
     faqs: [
       {
         question: 'Do these tools generate native .cdr files?',
@@ -140,6 +156,36 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       nativeLimit,
       'If the PDF contains subsetted or proprietary fonts not installed on your system, CorelDRAW will prompt for font substitution or offer to convert text to curves.',
       'Complex transparency blend modes and clipping masks may need ungrouping (Ctrl+U) after import inside CorelDRAW.',
+    ],
+    examples: [
+      {
+        title: 'Multi-Page Brochure PDF → CorelDRAW',
+        input: '12-page vector brochure PDF (8.4 MB) with embedded fonts and CMYK images',
+        result: 'PDF output preserves all 12 pages; import page range directly into CorelDRAW via File → Import',
+        note: 'Choose Curves during CorelDRAW PDF import if local fonts are missing on your workstation.',
+      },
+      {
+        title: 'Single-Page Vector Logo PDF → Editable SVG',
+        input: '1-page Illustrator/Canva vector logo PDF',
+        result: 'First-page SVG via pdftocairo preserving scalable paths for Shape Tool (F10) editing',
+        note: 'SVG and EPS outputs are scoped to page 1.',
+      },
+    ],
+    specifications: [
+      { label: 'Input & Limits', value: 'Unencrypted PDF up to 15 MB, maximum 50 pages, maximum 20,000 pt page bounds' },
+      { label: 'Output Formats', value: 'PDF (all pages preserved), SVG (first page via pdftocairo), EPS (first page via pdftops)' },
+      { label: 'Vector vs Raster Behavior', value: 'Existing PDF vector paths remain scalable; scanned raster PDFs stay embedded bitmaps unless traced in CorelDRAW' },
+      { label: 'Privacy Behavior', value: 'Processed in an isolated temporary server directory (30s timeout) and deleted immediately after download' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Missing fonts shift or change style when importing into CorelDRAW',
+        solution: 'When CorelDRAW’s Import PDF dialog opens, select "Curves" instead of "Text" for final artwork so letter outlines stay identical without needing the original font installed.',
+      },
+      {
+        issue: 'Encrypted or password-protected PDF rejected',
+        solution: 'The server pipeline rejects encrypted PDFs for security. Export an unencrypted PDF from the source application or unlock it with the owner password first.',
+      },
     ],
     faqs: [
       {
@@ -246,6 +292,25 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Complex Word features such as SmartArt, dynamic WordArt effects, and nested fields are flattened or converted to static shapes.',
       'Non-standard system fonts (including regional Punjabi Gurmukhi, Hindi Devanagari, or Arabic shaping fonts) may substitute if not present on the rendering server.',
     ],
+    examples: [
+      {
+        title: 'Multi-Page Certificate or Letterhead (.docx)',
+        input: '4-page DOCX with tables, margins, and embedded PNG seal',
+        result: 'PDF bridge locks margins, tables, and page breaks for clean multi-page CorelDRAW import',
+        note: 'Use Ctrl+U in CorelDRAW to ungroup imported table borders and text blocks.',
+      },
+    ],
+    specifications: [
+      { label: 'Accepted Formats', value: 'Microsoft Word .doc and .docx up to 15 MB (ZIP archives verified against zip-bomb limits)' },
+      { label: 'Conversion Pipeline', value: 'Headless LibreOffice PDF bridge (all pages) + optional first-page SVG or EPS export' },
+      { label: 'Font Handling', value: 'Depends on font availability on the conversion server; regional or proprietary fonts may substitute unless embedded' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Table spacing or custom fonts look different from Microsoft Word',
+        solution: 'Export directly to PDF inside Microsoft Word (with "Embed fonts in the file" enabled) and run that PDF through our PDF to CDR workflow for 100% identical line wrapping.',
+      },
+    ],
     faqs: [
       {
         question: 'Can Word documents be opened directly in CorelDRAW without losing formatting?',
@@ -337,6 +402,31 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Complex photographic PNGs with subtle gradients generate excessive path nodes when vectorized, resulting in large files and slow performance. Use Preserve Mode for photos.',
       'Anti-aliased edges in low-resolution PNGs can produce stair-stepped vector borders that may require minor node smoothing in CorelDRAW.',
     ],
+    examples: [
+      {
+        title: 'Transparent Logo PNG → Editable Vector SVG',
+        input: '1200×800 transparent PNG emblem (2 colors)',
+        result: 'Vectorize Mode (2 colors, Remove near-white enabled) emits crisp SVG <path> shapes ready for CorelDRAW import',
+        note: 'Scale the SVG freely in CorelDRAW and adjust node smoothness with the Shape Tool (F10).',
+      },
+      {
+        title: 'Product Photo PNG → Lossless PDF/SVG Placement',
+        input: '4000×3000 RGBA PNG render',
+        result: 'Preserve Mode wraps original raster pixels and alpha transparency into SVG or PDF without recompression',
+      },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local via OffscreenCanvas and pdf-lib; your PNG never leaves your device' },
+      { label: 'Input Limits', value: 'PNG up to 15 MB and 24 megapixels' },
+      { label: 'Vectorize Engine', value: 'Quantizes pixels to 2, 4, or 8 palette colors at Low (96 px), Medium (160 px), or High (240 px) trace resolution' },
+      { label: 'Output Formats', value: 'SVG (Preserve or Vectorize mode) and PDF (Preserve mode)' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Vectorized output looks blocky or stepped on diagonal curves',
+        solution: 'The browser tracer quantizes pixels into a stepped grid up to 240 px on the longest side. Increase Tracing detail to High for small icons, or use Preserve Mode and run CorelDRAW’s PowerTRACE for smooth bezier curve fitting.',
+      },
+    ],
     faqs: [
       {
         question: 'How do I convert PNG to CDR?',
@@ -418,6 +508,29 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'JPEG compression artifacts (ringing and blockiness) around high-contrast edges can complicate vector tracing.',
       'Automatic tracing is approximate; precision logos for corporate branding may require manual pen-tool refinement in CorelDRAW.',
     ],
+    examples: [
+      {
+        title: 'Scanned Monochrome Stamp JPG → Vector SVG',
+        input: 'Black-ink stamp scan on white paper (.jpg)',
+        result: 'Vectorize Mode (2 colors, Remove near-white background) produces isolated black SVG paths',
+      },
+      {
+        title: 'CMYK/RGB Print Flyer JPG → CorelDRAW PDF',
+        input: '300 DPI JPEG flyer background',
+        result: 'Preserve Mode embeds original JPEG bytes into a PDF page without lossy re-encoding',
+      },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% local in your browser; no server upload' },
+      { label: 'Input Limits', value: 'JPG/JPEG up to 15 MB and 24 megapixels' },
+      { label: 'Tracing Capabilities', value: '2, 4, or 8 palette colors with optional near-white (>245 RGB) background removal' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'White background still appears around my logo in CorelDRAW',
+        solution: 'Check "Remove near-white background" in Vectorize Mode. Note that Preserve Mode keeps the original JPEG opaque rectangle because the JPEG format has no transparency channel.',
+      },
+    ],
     faqs: [
       {
         question: 'Can a JPG photo become an editable vector in CorelDRAW?',
@@ -496,6 +609,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Complex CSS animations, filter effects (like feGaussianBlur), and foreignObject HTML elements are not supported by CorelDRAW and will be simplified.',
       'Text-to-path conversion requires local font files; live text remains editable only when CorelDRAW has matching fonts installed.',
     ],
+    specifications: [
+      { label: 'Accepted Formats', value: 'SVG markup up to 15 MB; scripts, event handlers, and external references sanitized' },
+      { label: 'Outputs', value: 'Validated SVG (full path/gradient fidelity), PDF (via LibreOffice), or first-page EPS' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'SVG artwork appears tiny or clipped when imported into CorelDRAW',
+        solution: 'Ensure the root <svg> element specifies explicit width, height, and viewBox attributes. Inspect them beforehand with Navorika’s SVG Dimensions Checker.',
+      },
+    ],
     faqs: [
       {
         question: 'Why is SVG already one of the best formats for CorelDRAW?',
@@ -565,6 +688,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       nativeLimit,
       'AI files saved with "Create PDF Compatible File" unchecked contain only proprietary private Adobe PGF data and cannot be read without Illustrator.',
       'Proprietary Illustrator gradient meshes and live pattern fills may be simplified or converted into clipped raster objects upon import.',
+    ],
+    specifications: [
+      { label: 'Accepted Formats', value: 'PDF-compatible Illustrator .ai (CS–CC) and legacy PostScript .ai up to 15 MB' },
+      { label: 'Processing Pipeline', value: 'Direct PDF stream extraction or Ghostscript SAFER PostScript-to-PDF bridge; optional first-page SVG/EPS' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'AI file fails to convert or shows a placeholder page',
+        solution: 'The file was likely saved in Illustrator with "Create PDF Compatible File" unchecked. Open it in Illustrator and re-save with PDF compatibility enabled or export directly as PDF/SVG.',
+      },
     ],
     faqs: [
       {
@@ -636,6 +769,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       nativeLimit,
       'Malformed PostScript code or proprietary binary headers (such as Photoshop EPS TIFF previews) can cause conversion errors.',
       'PostScript Type 1 fonts embedded in older EPS files may be substituted if modern OpenType equivalents are not available.',
+    ],
+    specifications: [
+      { label: 'Accepted Formats', value: 'Encapsulated PostScript (.eps) up to 15 MB' },
+      { label: 'Engine & Outputs', value: 'Ghostscript SAFER mode → PDF (multi-page/vector), first-page SVG, or normalized EPS' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'EPS fails to convert due to binary header or PostScript error',
+        solution: 'Some legacy applications write DOS binary EPS previews (WMF/TIFF headers) or invalid DSC comments. Re-export the artwork as PDF or clean EPS Level 2/3 from the original editor.',
+      },
     ],
     faqs: [
       {
@@ -712,6 +855,29 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
     limitations: [
       'Password-protected files, damaged archives, and features unique to the latest CorelDRAW releases may fail or render with visual differences.',
       'The online viewer is strictly read-only; it does not modify, edit, or write native CDR files.',
+    ],
+    examples: [
+      {
+        title: 'Multi-Page CorelDRAW X7/2020 Catalog (.cdr)',
+        input: 'ZIP-container CDR file (4.2 MB, 6 pages)',
+        result: 'PDF preview renders all 6 pages; SVG/PNG previews render page 1 at 72–600 DPI',
+      },
+    ],
+    specifications: [
+      { label: 'Supported Containers', value: 'Legacy RIFF CDR (v3–X3) and modern ZIP CDR (X4–2024) supported by libcdr' },
+      { label: 'Safety & Size Limits', value: '15 MB max upload, 600 max ZIP archive entries, 60 MB max expanded archive, 30s timeout' },
+      { label: 'Preview Formats', value: 'Multi-page PDF, first-page SVG, or first-page PNG (72–600 DPI)' },
+      { label: 'Privacy Behavior', value: 'Isolated temporary server workspace; uploaded and preview files deleted immediately after delivery' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Viewer reports the CDR archive cannot be read or fails to render',
+        solution: 'First inspect the file locally with the CDR Version Checker. If the file uses CorelDRAW 2022–2024 proprietary features unsupported by libcdr, or is encrypted, ask the sender for a PDF export or down-saved CDR.',
+      },
+      {
+        issue: 'Text appears shifted or substituted in the preview',
+        solution: 'The server renders fonts available in the Linux environment. Ask the designer to convert text to curves (Ctrl+Q) before sharing the CDR for exact glyph previews.',
+      },
     ],
     faqs: [
       {
@@ -791,6 +957,34 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'This tool is an inspector and compatibility advisor; it does not rewrite CDR binary structures to older versions.',
       'Authentic down-saving requires opening the file in a modern CorelDRAW release and choosing File → Save As → Version X.',
     ],
+    examples: [
+      {
+        title: 'Legacy CorelDRAW X3 File (RIFF)',
+        input: 'Header bytes start with RIFF....CDRD',
+        result: 'Detected Container: RIFF · Header Code: CDRD · Likely Version: CorelDRAW 13 (X3)',
+      },
+      {
+        title: 'Modern CorelDRAW X7–2024 File (ZIP)',
+        input: 'Header bytes start with PK\\x03\\x04',
+        result: 'Detected Container: ZIP · Header Code: PK · Likely Version: CorelDRAW X4 or newer (X4–2024)',
+      },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local; inspects only the first 64 header bytes (zero file upload)' },
+      { label: 'Legacy RIFF Signatures', value: 'Reads RIFF FourCC tags (CDR3 through CDRD / CDRvrsn) used by CorelDRAW 3 through X3' },
+      { label: 'Modern ZIP Signatures', value: 'Detects PK ZIP container headers introduced in CorelDRAW X4 and continued through 2024' },
+      { label: 'File Size Limit', value: 'Accepts .cdr files up to 15 MB for local header inspection' },
+    ],
+    troubleshooting: [
+      {
+        issue: '"Error Reading File" or "Saved in a newer version" in CorelDRAW',
+        solution: 'CorelDRAW cannot open files saved in newer major versions. Either ask the sender to use File → Save As → Version (picking your release), or open the file via our CDR to PDF / CDR to SVG converter to recover vector geometry.',
+      },
+      {
+        issue: 'Checker reports unknown or unrecognized file signature',
+        solution: 'The file may be damaged, encrypted, or another format (such as PDF, AI, or JPG) manually renamed to .cdr. Check the source file origin before proceeding.',
+      },
+    ],
     faqs: [
       {
         question: 'How do I check which CorelDRAW version created a CDR file?',
@@ -868,6 +1062,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Advanced CorelDRAW-specific live effects such as PowerClips, interactive envelope distortion, drop shadows, and 3D extrusions may be flattened or simplified during conversion.',
       'File size is bounded to 15 MB to ensure deterministic memory allocation and prevent server timeouts.',
     ],
+    specifications: [
+      { label: 'Input & Limits', value: 'CDR (RIFF or ZIP container) up to 15 MB, 600 max ZIP entries, 30s timeout' },
+      { label: 'Conversion Engine', value: 'LibreOffice Draw + libcdr vector filter → multi-page vector PDF (max 50 pages)' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'PowerClip frames or mesh fills look simplified in the exported PDF',
+        solution: 'Open-source libcdr approximates proprietary CorelDRAW live lenses and mesh gradients. For complex commercial layouts, publish directly to PDF/X-4 from CorelDRAW when available.',
+      },
+    ],
     faqs: [
       {
         question: 'Does this tool generate a genuine vector PDF or just a raster image in a PDF wrapper?',
@@ -939,6 +1143,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Only the primary (first) page of multipage CorelDRAW documents is exported to SVG.',
       'CorelDRAW procedural textures, bitmap patterns, and live lens effects may be converted to base64 embedded raster images or solid color fills.',
       'Text runs may be converted to outline paths or mapped to generic font families depending on server font matching.',
+    ],
+    specifications: [
+      { label: 'Input & Scope', value: 'CDR up to 15 MB; exports page 1 to W3C SVG vector paths' },
+      { label: 'Conversion Engine', value: 'libcdr → LibreOffice → pdftocairo -svg' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Only page 1 was exported from a multi-page CDR file',
+        solution: 'SVG supports a single canvas per file. Use CDR to PDF Converter to export all pages of a multi-page CDR document.',
+      },
     ],
     faqs: [
       {
@@ -1017,6 +1231,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Converts page one only of multipage CorelDRAW projects.',
       'High DPI renders (600 DPI) on large format layouts (e.g., billboards) can produce large PNG files.',
     ],
+    specifications: [
+      { label: 'Resolution Range', value: 'Selectable 72–600 DPI rasterization via pdftocairo (page 1)' },
+      { label: 'Limits & Format', value: '15 MB max CDR upload; 60 MB max rendered output response' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'High-DPI export fails on a large-format sign or banner',
+        solution: 'A 2-meter banner rendered at 600 DPI exceeds safe raster output limits. Lower the DPI slider to 72–150 DPI for large-format proofs.',
+      },
+    ],
     faqs: [
       {
         question: 'Does the converted PNG maintain a transparent background?',
@@ -1094,6 +1318,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Text, bezier curves, and layers are flattened into raster pixels.',
       'Converts page one only of multipage CorelDRAW documents.',
     ],
+    specifications: [
+      { label: 'Output Controls', value: '72–600 DPI resolution and 20–100% JPEG quality compression (page 1)' },
+      { label: 'Limits', value: '15 MB max CDR upload; composited onto opaque white canvas' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Fine vector text looks slightly soft in JPEG output',
+        solution: 'Increase DPI to 300 and quality to 90%+, or use CDR to PNG Converter for crisp lossless text edges.',
+      },
+    ],
     faqs: [
       {
         question: 'Why does my converted JPG have a white background instead of transparent?',
@@ -1168,6 +1402,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'Exports page one only; EPS is an encapsulated single-graphic format, not a multipage document container.',
       'Severely corrupted or password-protected CDR archives cannot be read.',
     ],
+    specifications: [
+      { label: 'Export Pipeline', value: 'libcdr → LibreOffice → pdftops -eps (page 1 vector PostScript EPS)' },
+      { label: 'Limits', value: '15 MB max CDR upload; single-page EPS encapsulation' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'Transparent shadows look rasterized or boxy inside the EPS',
+        solution: 'PostScript EPS does not support live alpha transparency. Export via CDR to PDF Converter when modern transparency preservation is required.',
+      },
+    ],
     faqs: [
       {
         question: 'Is this a real vector EPS file or an EPS with an embedded bitmap image?',
@@ -1238,6 +1482,16 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
     limitations: [
       'This tool operates as an interactive, expert-guided checklist based on CorelDRAW prepress best practices; it does not parse raw binary CDR files in your browser.',
       'Always request a digital PDF proof or physical contract proof from your commercial printer prior to full print runs.',
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local interactive 8-point CorelDRAW prepress audit' },
+      { label: 'Weighted Checks', value: 'Bleed (15%), CMYK/Spot (20%), Fonts-to-Curves (20%), Image DPI (15%), Transparency/Overprint (15%), Export Format (15%)' },
+    ],
+    troubleshooting: [
+      {
+        issue: 'After exporting PDF from CorelDRAW, how do I verify the actual bleed and color boxes?',
+        solution: 'Upload your exported PDF to Navorika’s PDF Bleed & Trim Checker to inspect MediaBox/BleedBox/TrimBox coordinates, and check raster assets with the RGB or CMYK Image Checker.',
+      },
     ],
     faqs: [
       {

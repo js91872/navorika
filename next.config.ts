@@ -123,6 +123,46 @@ const nextConfig: NextConfig = {
         destination: '/guides/psd-to-html-email',
         permanent: true,
       },
+      {
+        source: '/favicon.ico',
+        destination: '/favicon.svg',
+        permanent: true,
+      },
+      {
+        source: '/guides/base64-encoder-guide',
+        destination: '/guides/base64-encoding-guide',
+        permanent: true,
+      },
+      {
+        source: '/guides/image-compression-tips',
+        destination: '/guides/image-compression-guide',
+        permanent: true,
+      },
+      {
+        source: '/guides/json-studio-tips',
+        destination: '/guides/json-formatting-guide',
+        permanent: true,
+      },
+      {
+        source: '/guides/jwt-base64-deck-guide',
+        destination: '/guides/jwt-decoding-guide',
+        permanent: true,
+      },
+      {
+        source: '/guides/merge-and-split-pdfs',
+        destination: '/guides/how-to-merge-pdf-files',
+        permanent: true,
+      },
+      {
+        source: '/guides/qr-code-generator-guide',
+        destination: '/tools/qr-code-generator',
+        permanent: true,
+      },
+      {
+        source: '/guides/can-chatgpt-make-videos/opengraph-image',
+        destination: '/images/guides/can-chatgpt-make-videos.png',
+        permanent: true,
+      },
     ];
   },
 };

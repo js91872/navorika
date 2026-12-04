@@ -1,14 +1,16 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import Converter from './Converter';
-import { languageAlternates } from '@/lib/i18n/config';
+import { getIndexableLanguageAlternates, getToolIndexability } from '@/lib/seo/indexability';
 
 const url='https://navorika.com/tools/jpg-to-dxf';
+const jpgToDxfLanguages = getIndexableLanguageAlternates('jpg-to-dxf');
 export const metadata:Metadata={
   title:'JPG to DXF Converter – Free Online Image to CAD Tool',
   description:'Convert JPG to DXF online for free. Trace images into editable CAD vector paths for AutoCAD, CNC and laser cutting. Preview, adjust and download.',
   keywords:['jpg to dxf','jpg to dxf converter','convert jpg to dxf','jpeg to dxf converter','image to dxf','raster to dxf','jpg to autocad','jpg to dxf online free','image to cad converter'],
-  alternates:{canonical:url,languages:languageAlternates('jpg-to-dxf')},
+  alternates:{canonical:url,...(jpgToDxfLanguages?{languages:jpgToDxfLanguages}:{})},
+  robots:getToolIndexability('jpg-to-dxf').robots,
   openGraph:{title:'Free JPG to DXF Converter | Navorika',description:'Trace image outlines into editable DXF CAD polylines, right in your browser.',url}
 };
 
@@ -67,6 +69,21 @@ export default function Page(){
               <p>This is a silhouette and outline tracer, not AI raster-to-vector reconstruction or technical drawing OCR. Thin lines trace as double-edged contours. Images are sampled at up to 640 pixels for smooth browser performance. For mission-critical engineering blueprints, draw or measure directly in CAD.</p>
               <p>For more tips and worked examples, read our <Link href="/guides/how-to-convert-jpg-to-dxf" className="font-semibold text-[#e5322d] hover:underline dark:text-[#ff6b68]">complete guide to converting JPG to DXF</Link>.</p>
             </div>
+          </section>
+
+          <section className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-6 shadow-xs">
+            <h2 className="text-xl font-bold text-[#18181b] dark:text-white mb-3">Technical Specifications &amp; Troubleshooting</h2>
+            <dl className="grid gap-3 sm:grid-cols-2 text-sm mb-4">
+              <div className="rounded-lg bg-[#f9fafb] dark:bg-[#111113] p-3 border border-[#e4e4e8] dark:border-[#27272a]">
+                <dt className="font-semibold text-[#18181b] dark:text-white">Output Geometry &amp; Entities</dt>
+                <dd className="text-[#5b5b63] dark:text-[#a1a1aa] mt-1">2D closed DXF <code className="text-xs">LWPOLYLINE</code> contours scaled to your specified millimeter width (up to 640px sampling grid).</dd>
+              </div>
+              <div className="rounded-lg bg-[#f9fafb] dark:bg-[#111113] p-3 border border-[#e4e4e8] dark:border-[#27272a]">
+                <dt className="font-semibold text-[#18181b] dark:text-white">Processing Behavior</dt>
+                <dd className="text-[#5b5b63] dark:text-[#a1a1aa] mt-1">100% client-side in your browser; accepts JPG, JPEG, PNG, and WebP without server uploads.</dd>
+              </div>
+            </dl>
+            <p className="text-sm text-[#5b5b63] dark:text-[#a1a1aa]"><strong className="text-[#18181b] dark:text-white">Double-walled strokes on line drawings?</strong> Threshold tracing detects dark/light boundaries rather than single-pixel centerlines, producing inner and outer outlines for thick ink strokes. Increase contrast, raise minimum contour area to drop speckles, or clean double contours in AutoCAD/LibreCAD before CNC toolpath generation.</p>
           </section>
 
           <section className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-6 shadow-xs">

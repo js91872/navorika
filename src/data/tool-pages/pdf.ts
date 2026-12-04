@@ -210,6 +210,19 @@ export const pdfToolPages: Record<string, ToolPageContent> = {
     steps: ['Select a local PDF document to inspect.', 'View the detected geometry boxes for Page 1, or jump to any page in multi-page documents.', 'Compare detected trim dimensions, bleed margins, and explicit box declarations before sending files to print.'],
     interpretation: ['PDF page boxes define document geometry: MediaBox is the physical medium, CropBox is the visible viewing area, BleedBox defines the clipping boundary for bleed art, and TrimBox defines the finished intended product size.', 'Bleed margin is computed as (BleedBox width - TrimBox width) / 2 and (BleedBox height - TrimBox height) / 2.', 'Box presence alone does not verify artwork graphics: this tool verifies whether PDF box dictionaries are properly defined in metadata, not whether raster artwork extends to the bleed boundary.'],
     limitations: [...limits, 'The tool inspects structural PDF dictionary boxes; it does not scan raster content or vector paths to verify that color extends beyond the trim edge.', 'Non-standard or corrupted PDFs lacking basic page dictionaries may fail to parse.'],
+    examples: [
+      { title: 'Print-Ready A4 PDF with 3 mm Bleed', input: 'TrimBox 595.28 × 841.89 pt (210 × 297 mm); BleedBox 612.28 × 858.89 pt', result: 'Detected 3.0 mm bleed on all 4 sides · MediaBox ≥ BleedBox ≥ TrimBox valid' },
+      { title: 'Word / Office PDF Export (No Bleed)', input: 'Only MediaBox defined (612 × 792 pt); TrimBox and BleedBox omitted', result: 'TrimBox defaulted to MediaBox · 0 mm bleed detected (action needed for full-bleed print)' },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local PDF dictionary inspection (zero file upload)' },
+      { label: 'Inspected PDF Boxes', value: 'MediaBox, CropBox, BleedBox, and TrimBox per page in PostScript points (72 pt/in), mm, and inches' },
+      { label: 'Prepress Box Hierarchy', value: 'Validates MediaBox ≥ BleedBox ≥ TrimBox containment and flags defaulted vs explicit box declarations' },
+    ],
+    troubleshooting: [
+      { issue: 'My exported PDF has artwork extending past the edge, but the checker reports 0 mm bleed', solution: 'Ensure your design software (CorelDRAW Publish to PDF, InDesign, or Illustrator) has "Include Bleed" / "Use Document Bleed Settings" enabled so an explicit BleedBox and smaller TrimBox are written to the PDF page dictionary.' },
+      { issue: 'Printer rejected PDF because CropBox is smaller than BleedBox', solution: 'CropBox controls screen viewing and can hide bleed marks or bleed margins. Keep CropBox equal to MediaBox or BleedBox when submitting to commercial presses.' },
+    ],
     faqs: [{ question: 'What is the difference between TrimBox and BleedBox?', answer: 'TrimBox defines the intended final size of the printed page after cutting. BleedBox defines the clipping boundary including bleed allowance for cutting tolerances.' }, { question: 'What does "TrimBox defaulted" mean?', answer: 'Under PDF ISO 32000-1 specifications, if a TrimBox or BleedBox is not explicitly defined in the page dictionary, it defaults to the CropBox or MediaBox.' }, { question: 'Does this tool guarantee my images have bleed?', answer: 'No. The tool verifies that the page boundary boxes are correctly established in the PDF metadata. You must still visually confirm that artwork elements extend to the BleedBox.' }, { question: 'Is my PDF uploaded to a server?', answer: 'No. All PDF inspection is executed 100% locally in your browser using client-side JavaScript.' }],
     relatedTools: [{ slug: 'pdf-page-size-checker', name: 'PDF Page Size Checker – Check PDF Dimensions Online' }, { slug: 'crop-pdf', name: 'Crop PDF' }, { slug: 'print-bleed-calculator', name: 'Print Bleed Calculator' }, { slug: 'cdr-print-readiness-checker', name: 'CDR Print Readiness Checker' }], relatedGuides: ['print-bleed-trim-safe-area-guide', 'pdf-security-guide'],
   },
@@ -220,6 +233,13 @@ export const pdfToolPages: Record<string, ToolPageContent> = {
     steps: ['Select a PDF document from your device.', 'Review the summary card showing overall page count, orientation, matched paper standard, and dimension consistency.', 'Inspect individual page breakdowns or filter by anomalous pages in mixed-dimension documents.'],
     interpretation: ['PDF dimensions are stored in PostScript points (72 points = 1 inch = 25.4 mm).', 'Orientation is determined by width vs height along with any declared page Rotate dictionary values (90, 180, 270 degrees).', 'If a document contains pages with differing sizes, a mixed-size alert highlights non-standard pages so you can resolve imposition errors before printing.'],
     limitations: [...limits, 'Encrypted or password-locked PDFs cannot be inspected until unlocked.', 'Rotated pages report effective visual orientation based on the net orientation of width, height, and rotation angle.'],
+    examples: [
+      { title: 'Mixed CAD Packet (A4 + A3)', input: '10-page engineering PDF with 8 A4 spec sheets and 2 A3 schematics', result: 'Flags mixed page sizes: Pages 1–8 = A4 (210 × 297 mm), Pages 9–10 = A3 (420 × 297 mm landscape)' },
+    ],
+    specifications: [
+      { label: 'Processing Behavior', value: '100% browser-local PDF page-box inspection' },
+      { label: 'Measurement Units', value: 'PostScript points (1/72 in), millimeters, and inches with ISO A0–A6 and US Letter/Legal/Tabloid matching' },
+    ],
     faqs: [{ question: 'How are PDF points converted to inches and millimeters?', answer: 'PDFs use standard 72 points per inch (1 point = 1/72 inch). Millimeters are calculated as points * (25.4 / 72).' }, { question: 'Can this tool detect mixed page sizes in one document?', answer: 'Yes. It analyzes every page in the document and flags if pages differ in dimension or orientation.' }, { question: 'Which standard paper sizes are recognized?', answer: 'A0 through A6, Letter, Legal, Tabloid/Ledger, Executive, Business Cards, and other international standards.' }, { question: 'Is any file uploaded?', answer: 'No. All parsing happens entirely inside your browser.' }],
     relatedTools: [{ slug: 'pdf-bleed-trim-checker', name: 'PDF Bleed & Trim Checker' }, { slug: 'crop-pdf', name: 'Crop PDF' }, { slug: 'image-print-size-calculator', name: 'Image Print Size Calculator' }, { slug: 'print-bleed-calculator', name: 'Print Bleed Calculator' }], relatedGuides: ['pdf-security-guide'],
   },

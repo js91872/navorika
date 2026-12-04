@@ -1,36 +1,31 @@
-import { locales, localizedPath, translatedTools, languageAlternates, isTranslatedTool, publicPageAlternates } from '@/lib/i18n/config';
+import {
+  locales,
+  localizedPath,
+  translatedTools,
+  isTranslatedTool,
+} from '@/lib/i18n/config';
 import type { MetadataRoute } from 'next';
 import { categories, tools } from '@/data/registry';
 import { getFinanceSuiteUrls } from '@/lib/seo/financeSuite';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
 import { guidesMetadata } from '@/lib/guidesMetadata';
 import { toolkits } from '@/data/taxonomy';
+import {
+  BASE_URL,
+  FINANCE_SUITE_ROOT_SLUGS,
+  NON_CANONICAL_TOOL_SLUGS,
+  getGuideIndexability,
+  getIndexableLanguageAlternates,
+  getIndexablePublicPageAlternates,
+  getLocalizedToolIndexability,
+  getRouteIndexability,
+  getToolIndexability,
+} from '@/lib/seo/indexability';
 
-const baseUrl = 'https://navorika.com';
+const baseUrl = BASE_URL;
 const trustSlugs = ['about', 'contact', 'privacy', 'terms', 'disclaimer', 'methodology', 'glossary'] as const;
-const financeSuiteRoots = new Set([
-  'cashflow-budget-architect',
-  'investment-return-profiler',
-  'loan-amortization-suite',
-  'savings-retirement-hub',
-  'taxation-compliance-deck',
-  'wealth-inflation-matrix',
-]);
-
-const nonCanonicalToolSlugs = new Set([
-  'developer-utils',
-  'webmaster-seo-builder',
-  'compress-image-to-20kb',
-  'compress-image-to-50kb',
-  'compress-image-to-100kb',
-  'compress-image-to-200kb',
-  'compress-jpg-to-100kb',
-  'compress-png-to-100kb',
-  'pdf-to-jpg',
-  'jpg-to-pdf',
-  'webp-to-pdf',
-  'epoch-time-converter',
-]);
+const financeSuiteRoots = FINANCE_SUITE_ROOT_SLUGS;
+const nonCanonicalToolSlugs = NON_CANONICAL_TOOL_SLUGS;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticPaths = [
@@ -44,6 +39,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/guides/can-chatgpt-make-videos',
     '/guides/how-to-clean-phone-speaker',
     '/guides/shopify-profit-margin-calculator',
+    '/hubs/cad-print-vector',
     '/about',
     '/contact',
     '/glossary',
@@ -59,60 +55,116 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/paper-sizes/a3',
     '/paper-sizes/us-letter-vs-a4',
   ];
-  const staticPages = staticPaths.map((path) => ({ url: `${baseUrl}${path}` }));
-  const toolPages = tools
-    .filter(({ slug }) => !financeSuiteRoots.has(slug) && !toolsUnderReview.has(slug) && !nonCanonicalToolSlugs.has(slug))
-    .map(({ slug }) => ({ url: `${baseUrl}/tools/${slug}` }));
-  const financeSuitePages = getFinanceSuiteUrls()
-    .filter(
-      (path) =>
-        !path.includes('/taxation-compliance-deck/') &&
-        !path.endsWith('/fd-calculator') &&
-        !path.endsWith('/ppf-calculator') &&
-        path !== '/tools/loan-amortization-suite/emi-calculator'
-    )
-    .map((path) => ({ url: `${baseUrl}${path}` }));
-  const categoryPages = categories.map(({ slug }) => ({ url: `${baseUrl}/categories/${slug}` }));
-  const guidePages = guidesMetadata.map(({ slug, dateModified }) => ({ url: `${baseUrl}/guides/${slug}`, lastModified: new Date(dateModified) }));
-  const toolkitPages = toolkits.map(({ slug }) => ({ url: `${baseUrl}/toolkits/${slug}` }));
 
-  const localizedGuideLanguages = Object.fromEntries(
-    (['en', ...locales]).map((locale) => [locale, locale === 'en' ? `${baseUrl}/guides/webp-to-png-guide` : `${baseUrl}/${locale}/guides/webp-to-png-guide`]),
-  );
-  localizedGuideLanguages['x-default'] = `${baseUrl}/guides/webp-to-png-guide`;
+  const staticPages = staticPaths
+    .filter((path) => getRouteIndexability(path || '/').inSitemap)
+    .map((path) => ({ url: `${baseUrl}${path}` }));
+
+  const toolPages = tools
+    .filter(
+      ({ slug }) =>
+        !financeSuiteRoots.has(slug) &&
+        !toolsUnderReview.has(slug) &&
+        !nonCanonicalToolSlugs.has(slug) &&
+        getToolIndexability(slug).inSitemap,
+    )
+    .map(({ slug }) => ({ url: `${baseUrl}/tools/${slug}` }));
+
+  const financeSuitePages = getFinanceSuiteUrls()
+    .filter((path) => getRouteIndexability(path).inSitemap)
+    .map((path) => ({ url: `${baseUrl}${path}` }));
+
+  const categoryPages = categories
+    .filter(({ slug }) => getRouteIndexability(`/categories/${slug}`).inSitemap)
+    .map(({ slug }) => ({ url: `${baseUrl}/categories/${slug}` }));
+
+  const guidePages = guidesMetadata.map(({ slug, dateModified }) =>
+    getGuideIndexability(slug).inSitemap
+      ? {
+          url: `${baseUrl}/guides/${slug}`,
+          lastModified: new Date(dateModified),
+        }
+      : null
+  ).filter((entry): entry is { url: string; lastModified: Date } => entry !== null);
+
+  const toolkitPages = toolkits
+    .filter(({ slug }) => getRouteIndexability(`/toolkits/${slug}`).inSitemap)
+    .map(({ slug }) => ({ url: `${baseUrl}/toolkits/${slug}` }));
+
   const englishPages = [...staticPages, ...toolPages, ...financeSuitePages, ...categoryPages, ...toolkitPages, ...guidePages]
     .map((page) => {
-      const toolSlug = page.url.startsWith(`${baseUrl}/tools/`) ? page.url.slice(`${baseUrl}/tools/`.length) : '';
+      const toolSlug = page.url.startsWith(`${baseUrl}/tools/`)
+        ? page.url.slice(`${baseUrl}/tools/`.length)
+        : '';
       const path = page.url.replace(baseUrl, '') || '/';
       const trustSlug = trustSlugs.find((s) => path === `/${s}`);
-      if (path === '/guides/webp-to-png-guide') return { ...page, alternates: { languages: localizedGuideLanguages } };
+
+      if (path === '/guides/webp-to-png-guide') {
+        const languages = getIndexablePublicPageAlternates('/guides/webp-to-png-guide');
+        return languages ? { ...page, alternates: { languages } } : page;
+      }
+
       if (page.url === baseUrl || isTranslatedTool(toolSlug)) {
-        return { ...page, alternates: { languages: languageAlternates(isTranslatedTool(toolSlug) ? toolSlug : undefined) } };
+        const languages = getIndexableLanguageAlternates(isTranslatedTool(toolSlug) ? toolSlug : undefined);
+        return languages ? { ...page, alternates: { languages } } : page;
       }
+
       if (trustSlug) {
-        return { ...page, alternates: { languages: publicPageAlternates(`/${trustSlug}`) } };
+        const languages = getIndexablePublicPageAlternates(`/${trustSlug}`);
+        return languages ? { ...page, alternates: { languages } } : page;
       }
+
       return page;
     });
-  const localizedGuidePages = locales.map((locale) => ({
-    url: `${baseUrl}/${locale}/guides/webp-to-png-guide`,
-    lastModified: new Date('2026-11-13'),
-    alternates: { languages: localizedGuideLanguages },
-  }));
+
+  const localizedGuidePages = locales
+    .filter((locale) => getRouteIndexability(`/${locale}/guides/webp-to-png-guide`).inSitemap)
+    .map((locale) => {
+      const languages = getIndexablePublicPageAlternates('/guides/webp-to-png-guide');
+      return {
+        url: `${baseUrl}/${locale}/guides/webp-to-png-guide`,
+        lastModified: new Date('2026-11-13'),
+        ...(languages ? { alternates: { languages } } : {}),
+      };
+    });
+
   const localizedPages = locales.flatMap((locale) => {
-    return [
-      { url: `${baseUrl}${localizedPath(locale)}`, alternates: { languages: languageAlternates() } },
-      ...translatedTools
-        .map((slug) => ({ url: `${baseUrl}${localizedPath(locale, slug)}`, alternates: { languages: languageAlternates(slug) } })),
-      ...trustSlugs.map((slug) => ({
-        url: `${baseUrl}/${locale}/${slug}`,
-        alternates: { languages: publicPageAlternates(`/${slug}`) },
-      })),
-    ];
+    const entries: MetadataRoute.Sitemap = [];
+
+    if (getRouteIndexability(localizedPath(locale)).inSitemap) {
+      const languages = getIndexableLanguageAlternates();
+      entries.push({
+        url: `${baseUrl}${localizedPath(locale)}`,
+        ...(languages ? { alternates: { languages } } : {}),
+      });
+    }
+
+    for (const slug of translatedTools) {
+      if (getLocalizedToolIndexability(locale, slug).inSitemap) {
+        const languages = getIndexableLanguageAlternates(slug);
+        entries.push({
+          url: `${baseUrl}${localizedPath(locale, slug)}`,
+          ...(languages ? { alternates: { languages } } : {}),
+        });
+      }
+    }
+
+    for (const slug of trustSlugs) {
+      if (getRouteIndexability(`/${locale}/${slug}`).inSitemap) {
+        const languages = getIndexablePublicPageAlternates(`/${slug}`);
+        entries.push({
+          url: `${baseUrl}/${locale}/${slug}`,
+          ...(languages ? { alternates: { languages } } : {}),
+        });
+      }
+    }
+
+    return entries;
   });
-  // Preserve existing public URLs, but emit each only once. The two directional
-  // JSON/YAML converters are self-canonical and should remain discoverable.
+
   const uniquePages = new Map<string, MetadataRoute.Sitemap[number]>();
-  for (const page of [...englishPages, ...localizedPages, ...localizedGuidePages]) uniquePages.set(page.url, page);
+  for (const page of [...englishPages, ...localizedPages, ...localizedGuidePages]) {
+    uniquePages.set(page.url, page);
+  }
   return [...uniquePages.values()];
 }

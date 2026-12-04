@@ -2,9 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import AIVideoPromptGenerator from '@/components/tools/AIVideoPromptGenerator';
+import { getGuideIndexability } from '@/lib/seo/indexability';
 
 const url = 'https://navorika.com/guides/can-chatgpt-make-videos';
-const image = 'https://navorika.com/guides/can-chatgpt-make-videos/opengraph-image';
+const image = 'https://navorika.com/images/guides/can-chatgpt-make-videos.png';
 const title = 'Can ChatGPT Make Videos? How to Create AI Videos Step by Step';
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   description: 'Can ChatGPT make videos from text or images? See what works, follow a complete example, compare workflows, and use our free AI video prompt generator.',
   keywords: ['can chatgpt make videos','can chatgpt make ai videos','can chatgpt make videos from images','chatgpt video generator','make video using chatgpt'],
   alternates: {canonical: url},
-  robots: {index:true, follow:true, googleBot:{'max-image-preview':'large'}},
+  robots: getGuideIndexability('can-chatgpt-make-videos').robots,
   openGraph: {title,description:'A practical, illustrated workflow for making AI videos with ChatGPT-assisted scripts and prompts.',url,type:'article',images:[{url:image,width:1200,height:630,alt:'AI video storyboard and video preview with a creative production workspace'}]},
   twitter: {card:'summary_large_image',title,images:[image]}
 };
@@ -46,7 +47,7 @@ function Prompt({name,body}:{name:string,body:string}) {return <div className="m
 export default function Guide() {return <article className="mx-auto max-w-6xl px-4 py-10 text-slate-900 leading-8"><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd)}}/>
 <nav aria-label="Breadcrumb" className="mb-5 text-sm text-slate-600"><Link href="/" className="underline">Navorika</Link> / <Link href="/guides" className="underline">Guides</Link> / ChatGPT video creation</nav>
 <header className="max-w-4xl"><p className="text-sm font-bold uppercase tracking-wide text-emerald-700">Practical AI video guide · Reviewed October 2026</p><h1 className="mt-3 text-4xl font-extrabold leading-tight sm:text-5xl">{title}</h1><p className="mt-5 text-xl text-slate-700">You can use ChatGPT to turn an idea into a script, storyboard and precise AI-video prompts. Here is the practical process—including what ChatGPT does <em>not</em> do, how to animate an image and where to export real footage.</p></header>
-<figure className="mt-8 overflow-hidden rounded-2xl border border-slate-200"><Image src="/guides/can-chatgpt-make-videos/opengraph-image" alt="Creative video production workspace with video storyboard cards and a cinematic mountain scene preview" width={1200} height={630} priority className="h-auto w-full"/><figcaption className="px-4 py-2 text-sm text-slate-600">From a written idea to a visual storyboard and video preview: a workflow illustration.</figcaption></figure>
+<figure className="mt-8 overflow-hidden rounded-2xl border border-slate-200"><Image src="/images/guides/can-chatgpt-make-videos.png" alt="Creative video production workspace with video storyboard cards and a cinematic mountain scene preview" width={1200} height={630} priority className="h-auto w-full"/><figcaption className="px-4 py-2 text-sm text-slate-600">From a written idea to a visual storyboard and video preview: a workflow illustration.</figcaption></figure>
 <div className="mt-7 flex flex-wrap gap-3"><Link href="/tools/ai-video-prompt-generator" className="rounded-xl bg-emerald-700 px-5 py-3 font-bold text-white">Open free AI Video Prompt Generator →</Link><a href="#steps" className="rounded-xl border border-slate-300 px-5 py-3 font-bold">Follow the complete example ↓</a></div>
 <div className="mt-9 grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px]"><section id="answer" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6"><h2 className="text-2xl font-bold">Can ChatGPT make videos? Short answer</h2><p className="mt-2"><strong>ChatGPT can plan a video; video-generation or editing software creates the actual moving file.</strong> Use it for ideas, scripts, scene prompts, shot lists, captions and narration. To produce footage, select a video model or editor that explicitly supports the output you need.</p><p className="mt-3">OpenAI’s former Sora web and app experiences were discontinued in April 2026, and the API in September 2026. A tutorial promising you can still access those services may be outdated.</p></section><nav aria-label="On this page" className="rounded-2xl border border-slate-200 bg-slate-50 p-5 lg:self-start"><h2 className="text-lg font-bold">On this page</h2><ol className="mt-3 space-y-1 text-sm">{toc.map(([id,label])=><li key={id}><a href={'#'+id} className="text-emerald-800 underline-offset-4 hover:underline">{label}</a></li>)}</ol></nav></div>
 <div className="mt-12 max-w-4xl space-y-7">

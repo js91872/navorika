@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import ExpansionToolPage from '@/components/tools/ExpansionToolPage';
 import ICloudStoragePlanner from '@/components/guides/ICloudStoragePlanner';
+import { getToolIndexability } from '@/lib/seo/indexability';
 
 export const metadata: Metadata = {
   title: 'iCloud Storage Cleanup Planner — Estimate Space You Could Free',
   description: 'Plan iCloud storage cleanup using your own category estimates. Compare hypothetical savings and review photo and backup deletion warnings before acting.',
   alternates: { canonical: 'https://navorika.com/tools/icloud-storage-calculator' },
+  robots: getToolIndexability('icloud-storage-calculator').robots,
 };
 
 export default function Page() {

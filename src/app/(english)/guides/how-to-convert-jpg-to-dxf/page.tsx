@@ -1,7 +1,8 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
+import { getGuideIndexability } from '@/lib/seo/indexability';
 const url='https://navorika.com/guides/how-to-convert-jpg-to-dxf';
-export const metadata:Metadata={title:'How to Convert JPG to DXF Free – AutoCAD & CNC Guide',description:'Learn how to convert JPG to DXF for free, trace raster images into vector CAD outlines, check scale in AutoCAD and prepare clean paths for CNC or laser cutting.',keywords:['how to convert jpg to dxf','convert jpg to dxf free','how to convert jpg to dxf in autocad','jpg to dxf for cnc','jpg to autocad dxf','jpeg to dxf','raster to vector cad'],alternates:{canonical:url}};
+export const metadata:Metadata={title:'How to Convert JPG to DXF Free – AutoCAD & CNC Guide',description:'Learn how to convert JPG to DXF for free, trace raster images into vector CAD outlines, check scale in AutoCAD and prepare clean paths for CNC or laser cutting.',keywords:['how to convert jpg to dxf','convert jpg to dxf free','how to convert jpg to dxf in autocad','jpg to dxf for cnc','jpg to autocad dxf','jpeg to dxf','raster to vector cad'],alternates:{canonical:url},robots:getGuideIndexability('how-to-convert-jpg-to-dxf').robots};
 const faq=[
  ['Is converting JPG to DXF the same as renaming the file?','No. Changing the extension does not convert pixels into vector geometry. A true raster-to-vector converter has to recognize contours and export CAD objects.'],
  ['Does the free JPG to DXF converter support JPEG?','Yes. JPG and JPEG are extensions for the same common image format.'],

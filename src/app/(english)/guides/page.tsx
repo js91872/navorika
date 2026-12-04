@@ -52,7 +52,7 @@ const standaloneGuides = [
     category: 'Video',
     title: 'Can ChatGPT Make Videos? How to Create AI Videos Step by Step',
     description: 'Can ChatGPT make videos from text or images? See what works, follow a complete example, compare workflows, and use our free AI video prompt generator.',
-    image: '/guides/can-chatgpt-make-videos/opengraph-image',
+    image: '/images/guides/can-chatgpt-make-videos.png',
     imageAlt: 'AI video storyboard and creative production workspace illustration',
     publishedDate: 'October 2026',
     readTime: '14 min read',

@@ -63,6 +63,17 @@ git merge-base --is-ancestor HEAD "$TARGET" || {
   exit 1
 }
 PREVIOUS=$(git rev-parse HEAD)
+PREV_PM2_SEO_POLICY=$(pm2 jlist | node -e '
+let data = "";
+process.stdin.on("data", chunk => data += chunk);
+process.stdin.on("end", () => {
+  try {
+    const app = JSON.parse(data).find(item => item.name === "navorika");
+    const val = app?.pm2_env?.NAVORIKA_SEO_POLICY;
+    if (typeof val === "string" && val.length > 0) process.stdout.write(val);
+  } catch {}
+});
+') || PREV_PM2_SEO_POLICY=""
 # Prune only completed, marked backups. Never remove the active release.
 prune_backups() {
   [[ -d "$BACKUP_ROOT" ]] || return 0
@@ -105,21 +116,55 @@ for ENVFILE in .env .env.local .env.production .env.production.local; do
   fi
 done
 
+if [ -z "${NAVORIKA_SEO_POLICY:-}" ]; then
+  for ENVFILE in .env.production.local .env.production .env.local .env; do
+    if [ -f "$STAGE/$ENVFILE" ]; then
+      POLICY_LINE=$(grep -E '^[[:space:]]*(export[[:space:]]+)?NAVORIKA_SEO_POLICY=' "$STAGE/$ENVFILE" | tail -n 1 || true)
+      if [ -n "$POLICY_LINE" ]; then
+        POLICY_VAL=${POLICY_LINE#*=}
+        POLICY_VAL=${POLICY_VAL%%#*}
+        POLICY_VAL=$(printf '%s' "$POLICY_VAL" | tr -d '[:space:]"'\''')
+        if [ -n "$POLICY_VAL" ]; then
+          export NAVORIKA_SEO_POLICY="$POLICY_VAL"
+          break
+        fi
+      fi
+    fi
+  done
+fi
+export NAVORIKA_SEO_POLICY="${NAVORIKA_SEO_POLICY:-consolidated}"
+case "$NAVORIKA_SEO_POLICY" in
+  consolidated|legacy) ;;
+  *) echo "STOP: Unsupported NAVORIKA_SEO_POLICY='$NAVORIKA_SEO_POLICY' (expected consolidated or legacy)."; exit 1 ;;
+esac
+echo "Building with NAVORIKA_SEO_POLICY=$NAVORIKA_SEO_POLICY"
+
 (
   cd "$STAGE"
   npm ci --include=dev --no-audit --no-fund
   npm run validate:architecture
   npm run test:i18n
-  NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
+  NAVORIKA_SEO_POLICY="$NAVORIKA_SEO_POLICY" NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
 )
 
 mkdir -p "$BACKUP_ROOT"
 BACKUP=$(mktemp -d "$BACKUP_ROOT/release.XXXXXX")
 printf '%s\n' "$PREVIOUS" > "$BACKUP/previous-commit"
+printf '%s\n' "${PREV_PM2_SEO_POLICY:-__UNSET__}" > "$BACKUP/previous-seo-policy"
+mkdir -p "$BACKUP/env"
+for ENVFILE in .env .env.local .env.production .env.production.local; do
+  if [ -f "$APP/$ENVFILE" ]; then
+    install -m 600 "$APP/$ENVFILE" "$BACKUP/env/$ENVFILE"
+  fi
+done
+
 rollback() {
   trap - ERR
   set +e
   echo "Deployment failed; restoring the previous release."
+  if [ -n "${SEO_CHECK_DIR:-}" ] && [ -d "$SEO_CHECK_DIR" ]; then
+    rm -rf -- "$SEO_CHECK_DIR"
+  fi
   pm2 stop navorika
   for ITEM in .next node_modules; do
     if [ -d "$BACKUP/$ITEM" ]; then
@@ -129,9 +174,27 @@ rollback() {
       mv "$BACKUP/$ITEM" "$APP/$ITEM"
     fi
   done
-  git -C "$APP" switch --detach "$PREVIOUS"
+  if [ -d "$BACKUP/env" ]; then
+    for ENVFILE in .env .env.local .env.production .env.production.local; do
+      if [ -f "$BACKUP/env/$ENVFILE" ]; then
+        install -m 600 "$BACKUP/env/$ENVFILE" "$APP/$ENVFILE"
+      else
+        rm -f "$APP/$ENVFILE"
+      fi
+    done
+  fi
+  if [ -f "$BACKUP/previous-seo-policy" ]; then
+    RESTORE_POLICY=$(cat "$BACKUP/previous-seo-policy")
+    # pm2 restart --update-env does not remove omitted keys, so restore an explicit safe policy value.
+    if [ "$RESTORE_POLICY" = "__UNSET__" ] || [ -z "$RESTORE_POLICY" ]; then
+      export NAVORIKA_SEO_POLICY="consolidated"
+    else
+      export NAVORIKA_SEO_POLICY="$RESTORE_POLICY"
+    fi
+  fi
+  git -C "$APP" checkout -B main "$PREVIOUS"
   pm2 restart navorika --update-env
-  echo "Rollback attempted. Check PM2. Backup: $BACKUP"
+  echo "Rollback attempted. Restored commit $PREVIOUS with NAVORIKA_SEO_POLICY=${NAVORIKA_SEO_POLICY:-consolidated}. Check PM2. Backup: $BACKUP"
   exit 1
 }
 trap rollback ERR
@@ -147,6 +210,65 @@ for PAGE in / /tools/rgb-cmyk-image-checker /fr /it /pt /es /ar /ru /de /fr/tool
   curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 2 --max-time 20 \
     -o /dev/null -w "$PAGE: HTTP %{http_code}\n" "http://127.0.0.1:$PM2_PORT$PAGE"
 done
+
+SEO_CHECK_DIR=$(mktemp -d)
+curl --fail --silent --show-error --max-time 20 "http://127.0.0.1:$PM2_PORT/sitemap.xml" -o "$SEO_CHECK_DIR/sitemap.xml"
+curl --fail --silent --show-error --max-time 20 "http://127.0.0.1:$PM2_PORT/robots.txt" -o "$SEO_CHECK_DIR/robots.txt"
+
+SEO_PRIORITY_ROUTES="/ /tools/pdf-to-cdr-converter /tools/step-to-3d-pdf-converter /tools/rgb-cmyk-image-checker /ru/tools/pdf-to-cdr-converter /tools/bmr-calculator"
+IDX=0
+for PAGE in $SEO_PRIORITY_ROUTES; do
+  IDX=$((IDX + 1))
+  curl --fail --silent --show-error --max-time 20 -D "$SEO_CHECK_DIR/h-$IDX.txt" -o "$SEO_CHECK_DIR/b-$IDX.html" "http://127.0.0.1:$PM2_PORT$PAGE"
+done
+
+node - "$SEO_CHECK_DIR" "$NAVORIKA_SEO_POLICY" $SEO_PRIORITY_ROUTES <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+
+const [dir, policy, ...routes] = process.argv.slice(2);
+const sitemap = fs.readFileSync(path.join(dir, 'sitemap.xml'), 'utf8');
+const locCount = (sitemap.match(/<loc>/g) || []).length;
+if (policy === 'legacy') {
+  if (locCount < 2500) throw new Error(`Legacy sitemap count too low: ${locCount}`);
+} else {
+  if (locCount !== 149) throw new Error(`Expected 149 consolidated sitemap URLs, got ${locCount}`);
+}
+
+const robotsTxt = fs.readFileSync(path.join(dir, 'robots.txt'), 'utf8');
+if (!/Sitemap:\s*https:\/\/navorika\.com\/sitemap\.xml/i.test(robotsTxt)) {
+  throw new Error('robots.txt missing canonical Sitemap directive');
+}
+const disallows = [...robotsTxt.matchAll(/^Disallow:\s*(\S+)$/gim)].map(m => m[1]);
+
+routes.forEach((route, i) => {
+  if (disallows.some(prefix => route.startsWith(prefix))) {
+    throw new Error(`Route blocked by robots.txt Disallow rule: ${route}`);
+  }
+  const headers = fs.readFileSync(path.join(dir, `h-${i + 1}.txt`), 'utf8');
+  const html = fs.readFileSync(path.join(dir, `b-${i + 1}.html`), 'utf8');
+  const xRobotsMatch = headers.match(/^x-robots-tag:\s*(.+)$/im);
+  const metaMatch = html.match(/<meta\s+name=["']robots["']\s+content=["']([^"']+)["']/i)
+    || html.match(/<meta\s+content=["']([^"']+)["']\s+name=["']robots["']/i);
+  const metaRobots = (metaMatch?.[1] || '').toLowerCase();
+
+  const expectNoindex = policy !== 'legacy' && route === '/tools/bmr-calculator';
+  if (expectNoindex) {
+    if (metaRobots !== 'noindex, follow') throw new Error(`Expected noindex, follow on ${route}, got '${metaRobots}'`);
+    if (xRobotsMatch && /\bindex\b/i.test(xRobotsMatch[1]) && !/noindex/i.test(xRobotsMatch[1])) {
+      throw new Error(`Contradictory X-Robots-Tag on ${route}: ${xRobotsMatch[1]}`);
+    }
+  } else {
+    if (metaRobots !== 'index, follow') throw new Error(`Expected index, follow on ${route}, got '${metaRobots}'`);
+    if (xRobotsMatch && /(noindex|nofollow|none)/i.test(xRobotsMatch[1])) {
+      throw new Error(`Contradictory X-Robots-Tag on ${route}: ${xRobotsMatch[1]}`);
+    }
+  }
+});
+console.log(`SEO health check passed (${policy}): ${locCount} sitemap URLs, ${routes.length} routes verified.`);
+NODE
+rm -rf -- "$SEO_CHECK_DIR"
+
 trap - ERR
 pm2 save
 echo "DEPLOYED. Previous release backup: $BACKUP"

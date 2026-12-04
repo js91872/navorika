@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
-import { publicPageAlternates } from '@/lib/i18n/config';
+import { getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
+
+const privacyLanguages = getIndexablePublicPageAlternates('/privacy');
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
   description: 'How Navorika handles local tool processing, live external data, contact submissions, analytics, and browser preferences.',
   alternates: {
     canonical: 'https://navorika.com/privacy',
-    languages: publicPageAlternates('/privacy'),
+    ...(privacyLanguages ? { languages: privacyLanguages } : {}),
   },
 };
 export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) { return children; }

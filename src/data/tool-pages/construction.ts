@@ -1,7 +1,7 @@
 import type { ToolPageContent } from '@/lib/seo/toolPage';
 
-function expansionPage(input: { name:string; description:string; keywords:string[]; intro:string; formula:string; interpretation:string; limitations:string[]; relatedTools:{slug:string;name:string}[]; faq:{question:string;answer:string}[]; steps?: string[] }): Omit<ToolPageContent,'slug'> {
-  return {name:input.name,description:input.description,longTailKeywords:input.keywords,category:'Construction Calculators',applicationCategory:'UtilitiesApplication',intro:[input.intro,'Inputs and calculations stay in your browser and require no signup.'],formula:[{title:'Planning calculation',body:input.formula}],steps: input.steps ?? ['Enter the dimensions and other inputs shown in this calculator.','Change only the assumptions that have corresponding input fields.','Review the calculated values and their units.','Confirm on-site measurements and project-specific requirements before making a purchase or construction decision.'],interpretation:[input.interpretation,'Results use the units shown beside each field and output.'],limitations:input.limitations,faqs:input.faq,relatedTools:input.relatedTools,relatedGuides:[]};
+function expansionPage(input: { name:string; description:string; keywords:string[]; intro:string; formula:string; interpretation:string; limitations:string[]; specifications?: { label: string; value: string }[]; troubleshooting?: { issue: string; solution: string }[]; relatedTools:{slug:string;name:string}[]; faq:{question:string;answer:string}[]; steps?: string[] }): Omit<ToolPageContent,'slug'> {
+  return {name:input.name,description:input.description,longTailKeywords:input.keywords,category:'Construction Calculators',applicationCategory:'UtilitiesApplication',intro:[input.intro,'Inputs and calculations stay in your browser and require no signup.'],formula:[{title:'Planning calculation',body:input.formula}],steps: input.steps ?? ['Enter the dimensions and other inputs shown in this calculator.','Change only the assumptions that have corresponding input fields.','Review the calculated values and their units.','Confirm on-site measurements and project-specific requirements before making a purchase or construction decision.'],interpretation:[input.interpretation,'Results use the units shown beside each field and output.'],...(input.specifications?{specifications:input.specifications}:{}),...(input.troubleshooting?{troubleshooting:input.troubleshooting}:{}),limitations:input.limitations,faqs:input.faq,relatedTools:input.relatedTools,relatedGuides:[]};
 }
 
 const planningLimits = ['Results are planning estimates, not engineering, supplier, hauling, compaction, or safety advice.', 'Confirm measured dimensions, material density, waste, load capacity, local units, and supplier minimums before ordering.'];
@@ -287,6 +287,13 @@ export const constructionToolPages: Record<string, ToolPageContent> = {
       'A borderline result means real-world hose, fitting, regulator and pressure losses may become important.',
       'If estimated demand exceeds compressor output, stored tank air can support temporary operation but cannot permanently replace insufficient pump capacity.',
     ],
+    specifications: [
+      { label: 'Airflow Basis', value: 'Compressor SCFM vs. tool rated CFM weighted by duty cycle percentage' },
+      { label: 'Outputs', value: 'Average CFM demand, airflow margin, capacity verdict, and approximate tank runtime' },
+    ],
+    troubleshooting: [
+      { issue: 'Compressor runs continuously even though average CFM shows sufficient margin', solution: 'Continuous-use rotary tools such as DA sanders and die grinders often pull close to a 75–100% duty cycle, and pressure drops across long 1/4-inch hoses reduce effective tool airflow.' },
+    ],
     limitations: [
       'Compressor SCFM should be compared at or near the pressure required by the tool whenever possible.',
       'Actual airflow varies with compressor condition, altitude, temperature, hose length and diameter, fittings, regulators, leakage and manufacturer test methods.',
@@ -427,6 +434,13 @@ export const constructionToolPages: Record<string, ToolPageContent> = {
       'Kerf becomes increasingly important as the number of cuts increases.',
       'The calculator reports only complete equal-width pieces that fit inside the entered stock width.',
       'Remaining offcut may still be reusable depending on the project.',
+    ],
+    specifications: [
+      { label: 'Cut Calculation Basis', value: 'Piece Count × Finished Width + Cuts × Kerf ≤ Stock Width' },
+      { label: 'Outputs', value: 'Maximum equal pieces, total kerf loss, utilization %, and leftover offcut' },
+    ],
+    troubleshooting: [
+      { issue: 'Finished pieces come out slightly undersized compared to the calculation', solution: 'Measure actual cut kerf on a test scrap first. Blade wobble, carbide tooth geometry, and fence deflection frequently create a wider kerf than the stamped nominal blade thickness.' },
     ],
     limitations: [
       'Actual kerf can differ from blade-body thickness because of tooth geometry, blade runout, wear and machine setup.',
@@ -745,7 +759,15 @@ export const constructionToolPages: Record<string, ToolPageContent> = {
     intro: ['Use this construction cost calculator to estimate building cost from floor area and your local cost per square foot.', 'You can also add overhead and contingency. The labor and material fields only split the base cost for the breakdown; they are not added a second time.'],
     formula: [{ title: 'Direct cost', body: 'Area in ft² × entered USD direct rate per ft².' }, { title: 'Total', body: '(Direct cost + overhead) × (1 + contingency percentage ÷ 100).' }],
     steps: ['Enter the project area and a current local cost per square foot for the work you are estimating.', 'Use the labor and material fields to divide the base cost into a simple breakdown.', 'Add overhead and a contingency allowance if needed, then compare the result with contractor quotes or a detailed estimate.'],
-    interpretation: ['The labor and material breakdown always sums to direct cost when their combined weight is positive.', 'All displayed money is USD and no market pricing is supplied by Navorika.'], limitations: ['Arithmetic planning tool only; accuracy depends entirely on entered scope and rates.', 'Excludes any item not included by the user in direct rate or overhead, including taxes, escalation, design, financing, land, abnormal site conditions, and change orders.', 'Not a bid, valuation, budget approval, or cost-professional estimate.'],
+    interpretation: ['The labor and material breakdown always sums to direct cost when their combined weight is positive.', 'All displayed money is USD and no market pricing is supplied by Navorika.'],
+    specifications: [
+      { label: 'Cost Formula', value: '(Floor Area × Custom $/ft² + Overhead) × (1 + Contingency %)' },
+      { label: 'Allocation Breakdown', value: 'Splits direct cost proportionally across user-entered labor and material shares' },
+    ],
+    troubleshooting: [
+      { issue: 'Labor and material dollar split does not increase total project cost', solution: 'This is intentional to prevent double-counting: labor and material ratios allocate the direct cost baseline rather than adding charges on top of cost per square foot.' },
+    ],
+    limitations: ['Arithmetic planning tool only; accuracy depends entirely on entered scope and rates.', 'Excludes any item not included by the user in direct rate or overhead, including taxes, escalation, design, financing, land, abnormal site conditions, and change orders.', 'Not a bid, valuation, budget approval, or cost-professional estimate.'],
     faqs: [{ question: 'Are labor and materials added to base cost?', answer: 'No. They allocate the direct cost to avoid double-counting.' }, { question: 'Are rates current?', answer: 'No rates are provided; enter a current project-specific rate.' }, { question: 'What currency is used?', answer: 'US dollars.' }, { question: 'When is contingency applied?', answer: 'After adding entered overhead to direct cost.' }],
     relatedTools: [{ slug: 'house-construction-cost-calculator', name: 'House Construction Cost Calculator' }, { slug: 'flooring-calculator', name: 'Flooring Calculator' }, { slug: 'paint-calculator', name: 'Paint Calculator' }], relatedGuides: ['construction-estimate-quote-guide', 'house-construction-cost-guide'],
   },
@@ -1003,6 +1025,13 @@ export const constructionToolPages: Record<string, ToolPageContent> = {
       intro: 'Calculate midspan bending deflection, moment of inertia, tributary line load, and span-to-deflection ratios for simply supported floor joists.',
       formula: 'Tributary line load w = uniform load (psf) × spacing (ft); Moment of inertia I = b × d³ ÷ 12; Maximum deflection delta = 5wL⁴ ÷ (384EI); Allowable limit = L ÷ 360; Ratio = L ÷ delta.',
       interpretation: 'Higher span-to-deflection ratios (e.g. L/480 or L/720) indicate stiffer floors with less noticeable bounce, vibration, and finish cracking.',
+      specifications: [
+        { label: 'Beam Model', value: 'Simply supported rectangular member under uniform load (Δ = 5wL⁴ ÷ 384EI)' },
+        { label: 'Deflection Benchmarks', value: 'Computes actual deflection, span ratio, and L/360 allowable threshold' },
+      ],
+      troubleshooting: [
+        { issue: 'Nominal 2×10 entry overstates joist stiffness and allowable span', solution: 'Always enter actual dressed lumber dimensions (for example 1.5 in × 9.25 in for a standard 2×10) rather than nominal trade sizes.' },
+      ],
       limitations: [
         'Educational engineering estimate for simply supported, prismatic rectangular members with static uniform loads.',
         'Does not evaluate shear deformation, vibration/bounce dynamics, composite subfloor action, duration of load factors, holes, notches, or connection stiffness.',
@@ -1206,6 +1235,13 @@ export const constructionToolPages: Record<string, ToolPageContent> = {
       intro: 'Enter ramp rise and horizontal run to find the ramp angle in degrees, slope percentage, rise-to-run ratio and surface length.',
       formula: 'Slope angle = arctan(rise ÷ run) in degrees; Slope percentage = (rise ÷ run) × 100; Ramp surface length = √(rise² + run²); Slope ratio = 1 : (run ÷ rise).',
       interpretation: 'A lower slope angle (under 12° to 15°) prevents lawn mower deck bottoming, equipment rollover, and slipping during wet conditions.',
+      specifications: [
+        { label: 'Slope Geometry', value: 'Angle = arctan(Rise ÷ Run), Surface Length = √(Rise² + Run²), Grade % = Rise ÷ Run × 100' },
+        { label: 'Reference Benchmark', value: 'Displays 1:N slope ratio alongside mower clearance and pedestrian slope guidance' },
+      ],
+      troubleshooting: [
+        { issue: 'Riding mower deck scrapes the shed threshold at the top of the ramp', solution: 'Break-over clearance depends on mower wheelbase and mid-deck height. Lengthen the horizontal run to achieve a 10°–12° (1:5 to 1:6) slope or add a tapered transition crest.' },
+      ],
       limitations: [
         'Pure geometric right-triangle calculation; does not certify ADA accessibility, structural load capacity, or local building code compliance.',
         'Safe ramp slope depends on equipment ground clearance, wheel wheelbase, surface traction, and weather conditions.',

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getGuideIndexability } from '@/lib/seo/indexability';
 
 const canonical = 'https://navorika.com/guides/is-claude-better-than-chatgpt';
 export const metadata: Metadata = {
@@ -7,6 +8,7 @@ export const metadata: Metadata = {
   description: 'Is Claude better than ChatGPT for writing, coding, school or research? Compare strengths, pricing, features and how to choose the right AI.',
   keywords: ['is claude better than chatgpt', 'why is claude better than chatgpt', 'is claude ai better than chatgpt', 'is claude better than chatgpt for coding', 'is claude better than chatgpt for school', 'chatgpt vs claude'],
   alternates: { canonical },
+  robots: getGuideIndexability('is-claude-better-than-chatgpt').robots,
   openGraph: {type:'article',title:'Is Claude Better Than ChatGPT? An Honest Comparison',description:'Compare Claude and ChatGPT across writing, coding, research, school and everyday tasks.',url:canonical,siteName:'Navorika'}
 };
 
