@@ -1,0 +1,1009 @@
+diff --git a/crates/cdr/src/lib.rs b/crates/cdr/src/lib.rs
+index e1e87f3..655343f 100644
+--- a/crates/cdr/src/lib.rs
++++ b/crates/cdr/src/lib.rs
+@@ -2400,6 +2400,71 @@ mod tests {
+         assert_eq!(x6_parsed.document.pages[0].layers[0].objects[0].name.as_deref(), Some("Star7"));
+         assert_eq!(x6_parsed.document.pages[1].layers[0].objects[0].name.as_deref(), Some("Page2Rounded"));
+     }
++
++    #[test]
++    fn write_cdr7_emits_front_to_back_zorder_standard_rimage_bitmap_and_opacity() {
++        use coralcraft_color::Color;
++        use coralcraft_doc::{Document, FillStyle, ObjectId, ObjectKind, ObjectNode};
++        use coralcraft_geom::{F64, Rect, RectSpec};
++
++        let mut doc = Document::new_a4_portrait();
++        let mut back = ObjectNode::new(
++            ObjectId(11),
++            Some("Back".to_owned()),
++            ObjectKind::Rect(RectSpec::sharp(Rect::new(10.0, 10.0, 80.0, 80.0).unwrap())),
++            Some(FillStyle::uniform(Color::rgb8(10, 20, 200))),
++            None,
++        );
++        back.opacity = F64::new(0.55).unwrap();
++        let front = ObjectNode::new(
++            ObjectId(12),
++            Some("Front".to_owned()),
++            ObjectKind::Rect(RectSpec::sharp(Rect::new(20.0, 20.0, 90.0, 90.0).unwrap())),
++            Some(FillStyle::uniform(Color::rgb8(200, 20, 10))),
++            None,
++        );
++        let bmp = ObjectNode::new(
++            ObjectId(13),
++            Some("AlphaBmp".to_owned()),
++            ObjectKind::Bitmap {
++                pixel_width: 2,
++                pixel_height: 2,
++                dpi_x: F64::new(72.0).unwrap(),
++                dpi_y: F64::new(72.0).unwrap(),
++                rgba_pixels: vec![
++                    255, 0, 0, 255, 0, 255, 0, 128,
++                    0, 0, 255, 64, 255, 255, 0, 255,
++                ],
++            },
++            None,
++            None,
++        );
++        doc.pages[0].layers[0].objects = vec![back, front, bmp];
++
++        let cdr7 = write_cdr7(&doc).expect("write_cdr7");
++        // Verify `bmp ` resource chunk and `loda` chunk_type 0x05 + `0x1f40` opacity exist in RIFF stream,
++        // and `AlphaBmp` precedes `Front` precedes `Back` on disk (CDR front-to-back convention).
++        let pos_alpha = cdr7.windows(8).position(|w| w == b"AlphaBmp").expect("AlphaBmp omta");
++        let pos_front = cdr7.windows(5).position(|w| w == b"Front").expect("Front omta");
++        let pos_back = cdr7.windows(4).position(|w| w == b"Back").expect("Back omta");
++        assert!(pos_alpha < pos_front && pos_front < pos_back, "RIFF must store front-to-back");
++        assert!(cdr7.windows(4).any(|w| w == b"bmp "), "expected standard top-level bmp resource chunk");
++        assert!(cdr7.windows(4).any(|w| w == &0x1f40u32.to_le_bytes()), "expected 0x1f40 opacity arg");
++
++        let parsed = parse_document(&cdr7).expect("parse_document");
++        let objs = &parsed.document.pages[0].layers[0].objects;
++        assert_eq!(objs.len(), 3);
++        assert_eq!(objs[0].name.as_deref(), Some("Back"));
++        assert!((objs[0].opacity.get() - 0.55).abs() < 1e-4);
++        assert_eq!(objs[1].name.as_deref(), Some("Front"));
++        assert_eq!(objs[2].name.as_deref(), Some("AlphaBmp"));
++        if let ObjectKind::Bitmap { pixel_width, pixel_height, rgba_pixels, .. } = &objs[2].kind {
++            assert_eq!((*pixel_width, *pixel_height), (2, 2));
++            assert_eq!(rgba_pixels, &[255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 64, 255, 255, 0, 255]);
++        } else {
++            panic!("expected Bitmap");
++        }
++    }
+ }
+ 
+ // CoralCraft (P2.CDR-TEXT, the P2 follow-up in docs/gaps.md): the public-spec `LIST stlt` Font
+diff --git a/crates/cdr/src/parse.rs b/crates/cdr/src/parse.rs
+index b77a46c..5356195 100644
+--- a/crates/cdr/src/parse.rs
++++ b/crates/cdr/src/parse.rs
+@@ -207,6 +207,7 @@ pub fn parse_document(bytes: &[u8]) -> Result<ParseOutcome, ProbeError> {
+                         default_page_size: default_a4_page(1).size,
+                         fills: BTreeMap::new(),
+                         outlines: BTreeMap::new(),
++                        bmps: BTreeMap::new(),
+                         font_charsets: BTreeMap::new(),
+                         stlt_fonts: BTreeMap::new(),
+                         next_id: 100,
+@@ -266,12 +267,19 @@ fn default_a4_page(page_num: u64) -> Page {
+     }
+ }
+ 
++struct DecodedBmpResource {
++    pixel_width: u32,
++    pixel_height: u32,
++    rgba_pixels: Vec<u8>,
++}
++
+ struct ParserCtx {
+     endian: Endian,
+     version: u16,
+     default_page_size: Size,
+     fills: BTreeMap<u32, FillStyle>,
+     outlines: BTreeMap<u32, OutlineStyle>,
++    bmps: BTreeMap<u32, DecodedBmpResource>,
+     /// CoralCraft (P2.CDR-TEXT): explicit font-encoding records, never guessed from text bytes —
+     /// `font` chunks' Font ID → Encoding ID and `LIST stlt` font records' Font Style ID →
+     /// (Font ID, Encoding ID), as the public spec's `## font` and `## LIST stlt` tables lay out.
+@@ -320,6 +328,7 @@ fn parse_riff_stream_with_budget(
+         default_page_size: default_a4_page(1).size,
+         fills: BTreeMap::new(),
+         outlines: BTreeMap::new(),
++        bmps: BTreeMap::new(),
+         font_charsets: BTreeMap::new(),
+         stlt_fonts: BTreeMap::new(),
+         next_id: 100,
+@@ -518,8 +527,10 @@ fn process_doc_level_chunks(chunks: &[ParsedChunk], ctx: &mut ParserCtx, doc: &m
+                     }
+                 }
+                 collect_loose_objects_recursive(&l_chunk.children, ctx, ctx.default_page_size, &mut layer.objects, warnings);
++                layer.objects.reverse();
+                 doc.master_layers.push(layer);
+             }
++            doc.master_layers.reverse();
+         } else if ch.list_type.is_none()
+             && !matches!(
+                 &ch.fourcc,
+@@ -1603,9 +1614,14 @@ fn collect_resources_recursive(chunks: &[ParsedChunk], ctx: &mut ParserCtx, warn
+                     ctx.outlines.insert(id, outl);
+                 }
+             }
++            b"bmp " => {
++                if let Some((id, res)) = decode_rimage_bmp_resource(&ch.payload, ctx.endian, ctx.version) {
++                    ctx.bmps.insert(id, res);
++                }
++            }
+             _ => {}
+         }
+-        if !ch.children.is_empty() {
++        if !ch.children.is_empty() && !(&ch.fourcc == b"LIST" && matches!(ch.list_type.as_ref(), Some(b"obj " | b"layr" | b"page"))) {
+             collect_resources_recursive(&ch.children, ctx, warnings);
+         }
+     }
+@@ -1636,6 +1652,7 @@ fn collect_loose_objects_recursive(
+         } else if &ch.fourcc == b"LIST" && ch.list_type == Some(*b"grp ") {
+             let mut group_children = Vec::new();
+             collect_loose_objects_recursive(&ch.children, ctx, page_size, &mut group_children, warnings);
++            group_children.reverse();
+             if !group_children.is_empty() {
+                 let grp_id = ObjectId(ctx.alloc_id());
+                 let mut grp_node = ObjectNode::new(grp_id, Some("Group".to_owned()), ObjectKind::Group { children: group_children }, None, None);
+@@ -1733,8 +1750,10 @@ fn parse_page_chunk(page_chunk: &ParsedChunk, ctx: &mut ParserCtx, page: &mut Pa
+                 }
+             }
+             collect_loose_objects_recursive(&l_chunk.children, ctx, page.size, &mut layer.objects, warnings);
++            layer.objects.reverse();
+             page.layers.push(layer);
+         }
++        page.layers.reverse();
+     }
+ }
+ 
+@@ -1771,8 +1790,10 @@ fn parse_object_chunk(obj_chunk: &ParsedChunk, ctx: &mut ParserCtx, page_size: S
+     for ch in &obj_chunk.children {
+         if &ch.fourcc == b"LIST" && ch.list_type == Some(*b"pclp") {
+             collect_loose_objects_recursive(&ch.children, ctx, page_size, &mut powerclip_children, warnings);
++            powerclip_children.reverse();
+         } else if &ch.fourcc == b"LIST" && ch.list_type == Some(*b"uchl") {
+             collect_loose_objects_recursive(&ch.children, ctx, page_size, &mut unsup_children, warnings);
++            unsup_children.reverse();
+         } else if &ch.fourcc == b"LIST" && ch.list_type == Some(*b"ures") {
+             for (slot_idx, sub) in ch.children.iter().enumerate() {
+                 if sub.list_type.is_none() && !sub.payload.is_empty() && sub.payload.len() <= 512 {
+@@ -1882,11 +1903,22 @@ fn parse_object_chunk(obj_chunk: &ParsedChunk, ctx: &mut ParserCtx, page_size: S
+         }
+     }
+ 
++    let mut loda_bitmap_transform: Option<Affine2> = None;
+     let mut kind = if let Some(bmp_data) = bmp_payload {
+         if let Some(bmp) = decode_bmp_or_cdib_chunk(bmp_data, ctx.endian) {
+             bmp
+         } else if let Some((payload, tag)) = loda_payload {
+-            decode_loda_geometry(payload, tag, ctx.endian, ctx.version, page_size, bbox_rect, warnings)
++            decode_loda_geometry_with_ctx(
++                payload,
++                tag,
++                ctx.endian,
++                ctx.version,
++                page_size,
++                bbox_rect,
++                &ctx.bmps,
++                &mut loda_bitmap_transform,
++                warnings,
++            )
+         } else {
+             let fallback = bbox_rect.or_else(|| Rect::new(36.0, 36.0, 136.0, 136.0).ok());
+             ObjectKind::Unsupported(UnsupportedObject {
+@@ -1900,7 +1932,17 @@ fn parse_object_chunk(obj_chunk: &ParsedChunk, ctx: &mut ParserCtx, page_size: S
+             })
+         }
+     } else if let Some((payload, tag)) = loda_payload {
+-        decode_loda_geometry(payload, tag, ctx.endian, ctx.version, page_size, bbox_rect, warnings)
++        decode_loda_geometry_with_ctx(
++            payload,
++            tag,
++            ctx.endian,
++            ctx.version,
++            page_size,
++            bbox_rect,
++            &ctx.bmps,
++            &mut loda_bitmap_transform,
++            warnings,
++        )
+     } else if let Some(txtd) = txtd_payload {
+         let (kind, raw) = decode_txtd_chunk(txtd, ctx.resolved_text_encoding(), bbox_rect, warnings);
+         if let Some(raw) = raw {
+@@ -1943,7 +1985,7 @@ fn parse_object_chunk(obj_chunk: &ParsedChunk, ctx: &mut ParserCtx, page_size: S
+         node.locked = locked;
+         node.opacity = opacity;
+     }
+-    node.transform = transform;
++    node.transform = loda_bitmap_transform.unwrap_or(transform);
+     node.transparency = transparency;
+     node.powerclip_children = powerclip_children;
+     node.effects = effects;
+@@ -2791,6 +2833,7 @@ fn extract_loda_style_ids(payload: &[u8], endian: Endian) -> (Option<u32>, Optio
+     (fill_id, outl_id)
+ }
+ 
++#[allow(dead_code)]
+ fn decode_loda_geometry(
+     payload: &[u8],
+     tag: [u8; 4],
+@@ -2799,6 +2842,23 @@ fn decode_loda_geometry(
+     page_size: Size,
+     bbox_rect: Option<Rect>,
+     warnings: &mut Vec<String>,
++) -> ObjectKind {
++    let empty_bmps = BTreeMap::new();
++    let mut dummy_xf = None;
++    decode_loda_geometry_with_ctx(payload, tag, endian, version, page_size, bbox_rect, &empty_bmps, &mut dummy_xf, warnings)
++}
++
++#[allow(clippy::too_many_arguments)]
++fn decode_loda_geometry_with_ctx(
++    payload: &[u8],
++    tag: [u8; 4],
++    endian: Endian,
++    version: u16,
++    page_size: Size,
++    bbox_rect: Option<Rect>,
++    bmps: &BTreeMap<u32, DecodedBmpResource>,
++    out_bitmap_transform: &mut Option<Affine2>,
++    warnings: &mut Vec<String>,
+ ) -> ObjectKind {
+     // Check standard `loda` header (`chunk_length`, `num_args`, `start_of_args`, `start_of_arg_types`, `chunk_type`)
+     // per Photopea CDR spec (`https://github.com/photopea/cdr-spec`, §`loda`) and Kaitai Struct `coreldraw_cdr.ksy`.
+@@ -2827,6 +2887,12 @@ fn decode_loda_geometry(
+                     let slice = payload.get(arg_off..next_off.max(arg_off)).unwrap_or_default();
+                     if let Some(meta_pos) = slice.windows(6).position(|w| w == b"CCMETA") {
+                         let meta_slice = slice.get(meta_pos.saturating_add(6)..).unwrap_or_default();
++                        if meta_slice.len() >= 24 && meta_slice.get(4..8) == Some(b"BMPR")
++                            && let Some((bmp, xf)) = decode_ccmeta_bmpr(meta_slice, endian, bmps)
++                        {
++                            *out_bitmap_transform = xf;
++                            return bmp;
++                        }
+                         return decode_explicit_shape_payload(meta_slice, tag, endian, version, page_size, bbox_rect, warnings);
+                     }
+                     match chunk_type {
+@@ -2843,6 +2909,14 @@ fn decode_loda_geometry(
+                                 return ObjectKind::Path(path);
+                             }
+                         }
++                        0x05 => {
++                            if let Some((bmp, xf)) = decode_standard_loda_05_bitmap(slice, endian, version, page_size, bmps) {
++                                if out_bitmap_transform.is_none() {
++                                    *out_bitmap_transform = xf;
++                                }
++                                return bmp;
++                            }
++                        }
+                         _ => {}
+                     }
+                 }
+@@ -3392,6 +3466,258 @@ fn decode_bmp_or_cdib_chunk(payload: &[u8], endian: Endian) -> Option<ObjectKind
+     None
+ }
+ 
++fn decode_ccmeta_bmpr(slice: &[u8], endian: Endian, bmps: &BTreeMap<u32, DecodedBmpResource>) -> Option<(ObjectKind, Option<Affine2>)> {
++    if slice.len() < 24 || slice.get(4..8) != Some(b"BMPR") {
++        return None;
++    }
++    let image_id = read_u32(endian, slice, 8)?;
++    let res = bmps.get(&image_id)?;
++    let dpi_fallback = F64::new(72.0).unwrap_or(F64::ONE);
++    let dpi_x = F64::new(f64::from(f32::from_bits(read_u32(endian, slice, 12)?))).unwrap_or(dpi_fallback);
++    let dpi_y = F64::new(f64::from(f32::from_bits(read_u32(endian, slice, 16)?))).unwrap_or(dpi_fallback);
++    let has_xf = *slice.get(20)? == 1;
++    let xf = if has_xf && slice.len() >= 72 {
++        let a = read_f64(endian, slice, 24)?;
++        let b = read_f64(endian, slice, 32)?;
++        let c = read_f64(endian, slice, 40)?;
++        let d = read_f64(endian, slice, 48)?;
++        let tx = read_f64(endian, slice, 56)?;
++        let ty = read_f64(endian, slice, 64)?;
++        Affine2::new(a, b, c, d, tx, ty).ok()
++    } else {
++        None
++    };
++    Some((
++        ObjectKind::Bitmap {
++            pixel_width: res.pixel_width,
++            pixel_height: res.pixel_height,
++            dpi_x,
++            dpi_y,
++            rgba_pixels: res.rgba_pixels.clone(),
++        },
++        xf,
++    ))
++}
++
++fn decode_standard_loda_05_bitmap(
++    slice: &[u8],
++    endian: Endian,
++    version: u16,
++    page_size: Size,
++    bmps: &BTreeMap<u32, DecodedBmpResource>,
++) -> Option<(ObjectKind, Option<Affine2>)> {
++    if version < 600 {
++        return None;
++    }
++    if slice.len() < 52 {
++        return None;
++    }
++    let cx = page_size.width.get() * 0.5;
++    let cy = page_size.height.get() * 0.5;
++    let (x1_pt, _) = cdr_coord_to_pt(endian, slice, 0, version)?;
++    let (y1_pt, _) = cdr_coord_to_pt(endian, slice, 4, version)?;
++    let (x2_pt, _) = cdr_coord_to_pt(endian, slice, 8, version)?;
++    let (y2_pt, _) = cdr_coord_to_pt(endian, slice, 12, version)?;
++    let image_id = read_u32(endian, slice, 48)?;
++    let res = bmps.get(&image_id)?;
++    let w_pt = (x2_pt - x1_pt).abs().max(1.0);
++    let h_pt = (y2_pt - y1_pt).abs().max(1.0);
++    let dpi_fallback = F64::new(72.0).unwrap_or(F64::ONE);
++    let dpi_x = F64::new((f64::from(res.pixel_width) * 72.0 / w_pt).clamp(1.0, 9600.0)).unwrap_or(dpi_fallback);
++    let dpi_y = F64::new((f64::from(res.pixel_height) * 72.0 / h_pt).clamp(1.0, 9600.0)).unwrap_or(dpi_fallback);
++    let vc_left = cx + x1_pt.min(x2_pt);
++    let vc_top = cy - y1_pt.max(y2_pt);
++    let xf = if vc_left.abs() > 1e-6 || vc_top.abs() > 1e-6 { Affine2::translation(vc_left, vc_top).ok() } else { None };
++    Some((
++        ObjectKind::Bitmap {
++            pixel_width: res.pixel_width,
++            pixel_height: res.pixel_height,
++            dpi_x,
++            dpi_y,
++            rgba_pixels: res.rgba_pixels.clone(),
++        },
++        xf,
++    ))
++}
++
++/// Decodes a standard CDR `bmp ` resource (`imageId` + RImage header + optional 8-bit `RI` alpha mask)
++/// into top-down RGBA8 pixels matching LibreOffice `libcdr` `CDRParser::readBmp` / `CommonParser::readRImage`.
++fn decode_rimage_bmp_resource(payload: &[u8], endian: Endian, version: u16) -> Option<(u32, DecodedBmpResource)> {
++    if version < 500 || payload.len() < 78 {
++        return None;
++    }
++    let image_id = read_u32(endian, payload, 0)?;
++    if image_id == 0 {
++        return None;
++    }
++    let seek_after_id = if version < 600 {
++        14usize
++    } else if version < 700 {
++        46usize
++    } else {
++        50usize
++    };
++    let rimage_off = 4usize.checked_add(seek_after_id)?;
++    let rimage_hdr = payload.get(rimage_off..rimage_off.checked_add(64)?)?;
++    let color_model = read_u32(endian, rimage_hdr, 0)?;
++    let width = read_u32(endian, rimage_hdr, 8)?;
++    let height = read_u32(endian, rimage_hdr, 12)?;
++    let bpp = read_u32(endian, rimage_hdr, 20)?;
++    let bmpsize = usize::try_from(read_u32(endian, rimage_hdr, 28)?).ok()?;
++    if width == 0 || height == 0 || width > 16384 || height > 16384 {
++        return None;
++    }
++    let pixels = (width as usize).checked_mul(height as usize)?;
++    if pixels > MAX_BITMAP_PIXELS || bmpsize == 0 {
++        return None;
++    }
++    if bpp < 24 && color_model != 5 && color_model != 6 {
++        return None;
++    }
++    let pix_off = rimage_off.checked_add(64)?;
++    let pix_end = pix_off.checked_add(bmpsize)?;
++    let raw = payload.get(pix_off..pix_end)?;
++    let row_stride = bmpsize.checked_div(height as usize)?;
++    let mut rgba = vec![0u8; pixels.checked_mul(4)?];
++
++    for j in 0..(height as usize) {
++        let src_row = raw.get(j.saturating_mul(row_stride)..j.saturating_mul(row_stride).saturating_add(row_stride))?;
++        let dst_y = (height as usize).saturating_sub(1).saturating_sub(j);
++        let dst_row_start = dst_y.saturating_mul(width as usize).saturating_mul(4);
++        match (color_model, bpp) {
++            (5, 8) => {
++                for x in 0..(width as usize) {
++                    let g = *src_row.get(x)?;
++                    let dst = rgba.get_mut(dst_row_start.saturating_add(x.saturating_mul(4))..dst_row_start.saturating_add(x.saturating_mul(4)).saturating_add(4))?;
++                    dst.copy_from_slice(&[g, g, g, 255]);
++                }
++            }
++            (1 | 10, 24) => {
++                for x in 0..(width as usize) {
++                    let px = x.saturating_mul(3);
++                    let b = *src_row.get(px)?;
++                    let g = *src_row.get(px.saturating_add(1))?;
++                    let r = *src_row.get(px.saturating_add(2))?;
++                    let dst = rgba.get_mut(dst_row_start.saturating_add(x.saturating_mul(4))..dst_row_start.saturating_add(x.saturating_mul(4)).saturating_add(4))?;
++                    dst.copy_from_slice(&[r, g, b, 255]);
++                }
++            }
++            _ => return None,
++        }
++    }
++
++    if let Some(mask_hdr) = payload.get(pix_end..pix_end.saturating_add(78))
++        && mask_hdr.get(0..2) == Some(b"RI")
++    {
++        let mw = read_u32(endian, mask_hdr, 22).unwrap_or(0);
++        let mh = read_u32(endian, mask_hdr, 26).unwrap_or(0);
++        let mbpp = read_u32(endian, mask_hdr, 34).unwrap_or(0);
++        let msize = usize::try_from(read_u32(endian, mask_hdr, 42).unwrap_or(0)).ok().unwrap_or(0);
++        let mask_start = pix_end.saturating_add(78);
++        if mw == width && mh == height && mbpp == 8 && msize > 0 && let Some(mask_bytes) = payload.get(mask_start..mask_start.saturating_add(msize)) {
++            let mask_stride = msize / (height as usize);
++            if mask_stride >= width as usize {
++                for j in 0..(height as usize) {
++                    let dst_y = (height as usize).saturating_sub(1).saturating_sub(j);
++                    let m_off = j.saturating_mul(mask_stride);
++                    let dst_row_start = dst_y.saturating_mul(width as usize).saturating_mul(4);
++                    for x in 0..(width as usize) {
++                        if let (Some(&a), Some(slot)) = (mask_bytes.get(m_off.saturating_add(x)), rgba.get_mut(dst_row_start.saturating_add(x.saturating_mul(4)).saturating_add(3))) {
++                            *slot = a;
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    Some((image_id, DecodedBmpResource { pixel_width: width, pixel_height: height, rgba_pixels: rgba }))
++}
++
++/// Encodes top-down RGBA8 pixels into a standard CDR7 `bmp ` resource (`imageId` + 50B zero + `RImage`
++/// RGB24 or Grayscale8 bottom-up rows + optional 8-bit `RI` bottom-up alpha mask).
++fn encode_rimage_bmp_resource(image_id: u32, width: u32, height: u32, rgba_pixels: &[u8]) -> Result<Vec<u8>, ProbeError> {
++    if width == 0 || height == 0 || width > 16384 || height > 16384 {
++        return Err(ProbeError::LimitExceeded { limit: "cdr_bitmap_dimensions".to_owned(), max: 16384 });
++    }
++    let pixels = (width as usize).checked_mul(height as usize).ok_or(ProbeError::LimitExceeded { limit: "cdr_bitmap_pixels".to_owned(), max: MAX_BITMAP_PIXELS })?;
++    let expected_rgba = pixels.checked_mul(4).ok_or(ProbeError::LimitExceeded { limit: "cdr_bitmap_pixels".to_owned(), max: MAX_BITMAP_PIXELS })?;
++    if rgba_pixels.len() != expected_rgba {
++        return Err(ProbeError::Invalid { offset: 0, reason: "bitmap RGBA pixel buffer length does not match dimensions".to_owned() });
++    }
++
++    let is_grayscale = rgba_pixels.chunks_exact(4).all(|px| px[0] == px[1] && px[1] == px[2]);
++    let has_alpha = rgba_pixels.chunks_exact(4).any(|px| px[3] < 255);
++    let (color_model, bpp, bytes_per_px): (u32, u32, usize) = if is_grayscale { (5, 8, 1) } else { (1, 24, 3) };
++    let row_stride = (width as usize).saturating_mul(bytes_per_px).div_ceil(4).saturating_mul(4);
++    let bmpsize = row_stride.checked_mul(height as usize).ok_or(ProbeError::LimitExceeded { limit: "cdr_bitmap_bytes".to_owned(), max: u32::MAX as usize })?;
++
++    let mut out = Vec::with_capacity(4usize.saturating_add(50).saturating_add(64).saturating_add(bmpsize));
++    out.extend_from_slice(&image_id.to_le_bytes());
++    out.resize(out.len().saturating_add(50), 0);
++
++    // 64-byte RImage header
++    out.extend_from_slice(&color_model.to_le_bytes());
++    out.extend_from_slice(&0u32.to_le_bytes());
++    out.extend_from_slice(&width.to_le_bytes());
++    out.extend_from_slice(&height.to_le_bytes());
++    out.extend_from_slice(&0u32.to_le_bytes());
++    out.extend_from_slice(&bpp.to_le_bytes());
++    out.extend_from_slice(&0u32.to_le_bytes());
++    out.extend_from_slice(&(bmpsize as u32).to_le_bytes());
++    out.resize(out.len().saturating_add(32), 0);
++
++    for j in 0..(height as usize) {
++        let src_y = (height as usize).saturating_sub(1).saturating_sub(j);
++        let row_base = src_y.saturating_mul(width as usize).saturating_mul(4);
++        let row_start_len = out.len();
++        for x in 0..(width as usize) {
++            let px = row_base.saturating_add(x.saturating_mul(4));
++            let r = rgba_pixels.get(px).copied().unwrap_or(0);
++            if is_grayscale {
++                out.push(r);
++            } else {
++                let g = rgba_pixels.get(px.saturating_add(1)).copied().unwrap_or(0);
++                let b = rgba_pixels.get(px.saturating_add(2)).copied().unwrap_or(0);
++                out.push(b);
++                out.push(g);
++                out.push(r);
++            }
++        }
++        while out.len().saturating_sub(row_start_len) < row_stride {
++            out.push(0);
++        }
++    }
++
++    if has_alpha {
++        let mask_stride = (width as usize).div_ceil(4).saturating_mul(4);
++        let mask_size = mask_stride.saturating_mul(height as usize);
++        out.extend_from_slice(b"RI");
++        out.resize(out.len().saturating_add(20), 0);
++        out.extend_from_slice(&width.to_le_bytes());
++        out.extend_from_slice(&height.to_le_bytes());
++        out.extend_from_slice(&0u32.to_le_bytes());
++        out.extend_from_slice(&8u32.to_le_bytes());
++        out.extend_from_slice(&0u32.to_le_bytes());
++        out.extend_from_slice(&(mask_size as u32).to_le_bytes());
++        out.resize(out.len().saturating_add(32), 0);
++        for j in 0..(height as usize) {
++            let src_y = (height as usize).saturating_sub(1).saturating_sub(j);
++            let row_base = src_y.saturating_mul(width as usize).saturating_mul(4);
++            let row_start_len = out.len();
++            for x in 0..(width as usize) {
++                let a = rgba_pixels.get(row_base.saturating_add(x.saturating_mul(4)).saturating_add(3)).copied().unwrap_or(255);
++                out.push(a);
++            }
++            while out.len().saturating_sub(row_start_len) < mask_stride {
++                out.push(0);
++            }
++        }
++    }
++
++    Ok(out)
++}
++
+ /// Decodes a standard CDR `0x1e` `LineAndCurve` / `Polygon` point + point-type array:
+ /// `point_num: u16`, `pad: u16`, `points: [(coord, coord); point_num]`, `point_types: [u8; point_num]`
+ /// per Photopea CDR spec (`https://github.com/photopea/cdr-spec`, §Curve) and Kaitai Struct `coreldraw_cdr.ksy`.
+@@ -4090,14 +4416,17 @@ fn encode_explicit_shape_meta(node: &ObjectNode, cx: f64, cy: f64, bbox_payload:
+ }
+ 
+ fn encode_object_into_layer(node: &ObjectNode, page_size: Size, next_style_id: &mut u32, layer_children: &mut Vec<u8>) -> Result<(), ProbeError> {
+-    encode_object_into_layer_ext(node, page_size, next_style_id, None, layer_children)
++    encode_object_into_layer_ext(node, 700, page_size, next_style_id, None, None, layer_children)
+ }
+ 
++#[allow(clippy::too_many_arguments)]
+ fn encode_object_into_layer_ext(
+     node: &ObjectNode,
++    cdr_version: u16,
+     page_size: Size,
+     next_style_id: &mut u32,
+     mut shared_styles: Option<&mut Vec<u8>>,
++    mut bmp_resources: Option<&mut (u32, Vec<u8>)>,
+     layer_children: &mut Vec<u8>,
+ ) -> Result<(), ProbeError> {
+     if let ObjectKind::Group { children } = &node.kind {
+@@ -4142,20 +4471,36 @@ fn encode_object_into_layer_ext(
+                 append_riff_chunk(&mut grp_children, *b"vefx", &vefx);
+             }
+         }
+-        if !node.powerclip_children.is_empty() {
+-            let mut pclp_children = Vec::new();
+-            for pc in &node.powerclip_children {
+-                encode_object_into_layer_ext(pc, page_size, next_style_id, shared_styles.as_deref_mut(), &mut pclp_children)?;
+-            }
+-            append_riff_list(&mut grp_children, *b"pclp", &pclp_children);
+-        }
+         for rc in &node.residual.chunks {
+             if !matches!(&rc.tag.0, b"trfd" | b"trns" | b"omta" | b"enve" | b"vefx" | b"LIST") && !rc.payload.0.is_empty() {
+                 append_riff_chunk(&mut grp_children, rc.tag.0, &rc.payload.0);
+             }
+         }
+-        for child in children {
+-            encode_object_into_layer_ext(child, page_size, next_style_id, shared_styles.as_deref_mut(), &mut grp_children)?;
++        for child in children.iter().rev() {
++            encode_object_into_layer_ext(
++                child,
++                cdr_version,
++                page_size,
++                next_style_id,
++                shared_styles.as_deref_mut(),
++                bmp_resources.as_deref_mut(),
++                &mut grp_children,
++            )?;
++        }
++        if !node.powerclip_children.is_empty() {
++            let mut pclp_children = Vec::new();
++            for pc in node.powerclip_children.iter().rev() {
++                encode_object_into_layer_ext(
++                    pc,
++                    cdr_version,
++                    page_size,
++                    next_style_id,
++                    shared_styles.as_deref_mut(),
++                    bmp_resources.as_deref_mut(),
++                    &mut pclp_children,
++                )?;
++            }
++            append_riff_list(&mut grp_children, *b"pclp", &pclp_children);
+         }
+         append_riff_list(layer_children, *b"grp ", &grp_children);
+         return Ok(());
+@@ -4165,7 +4510,37 @@ fn encode_object_into_layer_ext(
+     let cx = page_size.width.get() * 0.5;
+     let cy = page_size.height.get() * 0.5;
+ 
+-    let bbox = node_bbox_for_export(node);
++    let bitmap_is_axis_aligned = if matches!(node.kind, ObjectKind::Bitmap { .. }) && bmp_resources.is_some() {
++        (node.transform.a.get() - 1.0).abs() < 1e-6
++            && node.transform.b.get().abs() < 1e-6
++            && node.transform.c.get().abs() < 1e-6
++            && (node.transform.d.get() - 1.0).abs() < 1e-6
++    } else {
++        false
++    };
++
++    let bbox = if let ObjectKind::Bitmap { pixel_width, pixel_height, dpi_x, dpi_y, .. } = &node.kind
++        && bmp_resources.is_some()
++    {
++        let w = (f64::from(*pixel_width) * 72.0 / dpi_x.get().max(1.0)).max(1.0);
++        let h = (f64::from(*pixel_height) * 72.0 / dpi_y.get().max(1.0)).max(1.0);
++        let corners = [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)];
++        let mut min_x = f64::INFINITY;
++        let mut min_y = f64::INFINITY;
++        let mut max_x = f64::NEG_INFINITY;
++        let mut max_y = f64::NEG_INFINITY;
++        for (px, py) in corners {
++            let x = node.transform.a.get() * px + node.transform.c.get() * py + node.transform.tx.get();
++            let y = node.transform.b.get() * px + node.transform.d.get() * py + node.transform.ty.get();
++            min_x = min_x.min(x);
++            min_y = min_y.min(y);
++            max_x = max_x.max(x);
++            max_y = max_y.max(y);
++        }
++        Rect::new(min_x, min_y, max_x.max(min_x + 1.0), max_y.max(min_y + 1.0)).unwrap_or_else(|_| node_bbox_for_export(node))
++    } else {
++        node_bbox_for_export(node)
++    };
+     let mut bbox_payload = Vec::with_capacity(16);
+     bbox_payload.extend_from_slice(&pt_to_cdr_i32(bbox.x0.get() - cx).to_le_bytes());
+     bbox_payload.extend_from_slice(&pt_to_cdr_i32(cy - bbox.y0.get()).to_le_bytes());
+@@ -4173,7 +4548,26 @@ fn encode_object_into_layer_ext(
+     bbox_payload.extend_from_slice(&pt_to_cdr_i32(cy - bbox.y1.get()).to_le_bytes());
+     append_riff_chunk(&mut obj_children, *b"bbox", &bbox_payload);
+ 
+-    if node.transform != Affine2::IDENTITY {
++    if matches!(node.kind, ObjectKind::Bitmap { .. }) && bmp_resources.is_some() {
++        if !bitmap_is_axis_aligned {
++            let mut trfd = Vec::with_capacity(72);
++            trfd.extend_from_slice(&72u32.to_le_bytes());
++            trfd.extend_from_slice(&1u32.to_le_bytes());
++            trfd.extend_from_slice(&12u32.to_le_bytes());
++            trfd.extend_from_slice(&16u32.to_le_bytes());
++            trfd.extend_from_slice(&0x0008u16.to_le_bytes());
++            trfd.extend_from_slice(b"CCPT\0\0");
++            let x0_cdr = (node.transform.tx.get() - cx) * 254_000.0 / 72.0;
++            let y0_cdr = (cy - node.transform.ty.get()) * 254_000.0 / 72.0;
++            trfd.extend_from_slice(&node.transform.a.get().to_le_bytes());
++            trfd.extend_from_slice(&(-node.transform.c.get()).to_le_bytes());
++            trfd.extend_from_slice(&x0_cdr.to_le_bytes());
++            trfd.extend_from_slice(&(-node.transform.b.get()).to_le_bytes());
++            trfd.extend_from_slice(&node.transform.d.get().to_le_bytes());
++            trfd.extend_from_slice(&y0_cdr.to_le_bytes());
++            append_riff_chunk(&mut obj_children, *b"trfd", &trfd);
++        }
++    } else if node.transform != Affine2::IDENTITY {
+         // Standard 72-byte `trfd` chunk (`V=700`) per Photopea CDR spec (`https://github.com/photopea/cdr-spec`, §`trfd`)
+         let mut trfd = Vec::with_capacity(72);
+         trfd.extend_from_slice(&72u32.to_le_bytes()); // chunk_length
+@@ -4226,14 +4620,6 @@ fn encode_object_into_layer_ext(
+         append_riff_chunk(&mut obj_children, *b"omta", &omta);
+     }
+ 
+-    if !node.powerclip_children.is_empty() {
+-        let mut pclp_children = Vec::new();
+-        for child in &node.powerclip_children {
+-            encode_object_into_layer_ext(child, page_size, next_style_id, shared_styles.as_deref_mut(), &mut pclp_children)?;
+-        }
+-        append_riff_list(&mut obj_children, *b"pclp", &pclp_children);
+-    }
+-
+     for effect in &node.effects {
+         if let coralcraft_doc::VectorEffect::Envelope { corners } = effect {
+             let mut enve = Vec::with_capacity(32);
+@@ -4254,26 +4640,89 @@ fn encode_object_into_layer_ext(
+         append_riff_chunk(&mut obj_children, *b"txtd", &txtd);
+     }
+ 
+-    let export_path = node_to_export_path(node);
+-    let (pts, types) = encode_path_to_cdr_points_types(&export_path, cx, cy)?;
+-    let point_num =
+-        u16::try_from(pts.len()).map_err(|_| ProbeError::LimitExceeded { limit: "cdr_curve_points".to_owned(), max: usize::from(u16::MAX) })?;
++    let (chunk_type, arg_1e) = if let ObjectKind::Bitmap { pixel_width, pixel_height, dpi_x, dpi_y, rgba_pixels } = &node.kind
++        && let Some((next_img_id, bmp_chunks)) = bmp_resources.as_deref_mut()
++    {
++        let img_id = *next_img_id;
++        *next_img_id = next_img_id.saturating_add(1);
++        let bmp_payload = encode_rimage_bmp_resource(img_id, *pixel_width, *pixel_height, rgba_pixels)?;
++        append_riff_chunk(bmp_chunks, *b"bmp ", &bmp_payload);
++
++        let w = (f64::from(*pixel_width) * 72.0 / dpi_x.get().max(1.0)).max(1.0);
++        let h = (f64::from(*pixel_height) * 72.0 / dpi_y.get().max(1.0)).max(1.0);
++        let (x1_cdr, y1_cdr, x2_cdr, y2_cdr) = if bitmap_is_axis_aligned {
++            let tx = node.transform.tx.get();
++            let ty = node.transform.ty.get();
++            (pt_to_cdr_i32(tx - cx), pt_to_cdr_i32(cy - (ty + h)), pt_to_cdr_i32((tx + w) - cx), pt_to_cdr_i32(cy - ty))
++        } else {
++            (0i32, pt_to_cdr_i32(-h), pt_to_cdr_i32(w), 0i32)
++        };
+ 
+-    let mut arg_1e = Vec::new();
+-    arg_1e.extend_from_slice(&point_num.to_le_bytes());
+-    arg_1e.extend_from_slice(&0u16.to_le_bytes());
+-    for (x_cdr, y_cdr) in &pts {
+-        arg_1e.extend_from_slice(&x_cdr.to_le_bytes());
+-        arg_1e.extend_from_slice(&y_cdr.to_le_bytes());
+-    }
+-    arg_1e.extend_from_slice(&types);
+-    arg_1e.extend_from_slice(b"CCMETA");
+-    encode_explicit_shape_meta(node, cx, cy, &bbox_payload, &mut arg_1e);
+-    while arg_1e.len() & 3 != 0 {
+-        arg_1e.push(0);
+-    }
++        let mut arg_1e = Vec::with_capacity(192);
++        arg_1e.extend_from_slice(&x1_cdr.to_le_bytes());
++        arg_1e.extend_from_slice(&y1_cdr.to_le_bytes());
++        arg_1e.extend_from_slice(&x2_cdr.to_le_bytes());
++        arg_1e.extend_from_slice(&y2_cdr.to_le_bytes());
++        arg_1e.resize(arg_1e.len().saturating_add(32), 0);
++        arg_1e.extend_from_slice(&img_id.to_le_bytes());
++        let pad_after_id = if cdr_version < 800 {
++            8usize
++        } else if cdr_version < 900 {
++            12usize
++        } else {
++            20usize
++        };
++        arg_1e.resize(arg_1e.len().saturating_add(pad_after_id), 0);
++        arg_1e.extend_from_slice(&5u16.to_le_bytes());
++        arg_1e.extend_from_slice(&0u16.to_le_bytes());
++        for (px, py) in [(x1_cdr, y1_cdr), (x1_cdr, y2_cdr), (x2_cdr, y2_cdr), (x2_cdr, y1_cdr), (x1_cdr, y1_cdr)] {
++            arg_1e.extend_from_slice(&px.to_le_bytes());
++            arg_1e.extend_from_slice(&py.to_le_bytes());
++        }
++        arg_1e.extend_from_slice(&[0x00u8, 0x40, 0x40, 0x40, 0x48]);
++        arg_1e.extend_from_slice(b"CCMETA");
++        arg_1e.extend_from_slice(&6u32.to_le_bytes());
++        arg_1e.extend_from_slice(b"BMPR");
++        arg_1e.extend_from_slice(&img_id.to_le_bytes());
++        arg_1e.extend_from_slice(&(dpi_x.get() as f32).to_le_bytes());
++        arg_1e.extend_from_slice(&(dpi_y.get() as f32).to_le_bytes());
++        let has_xf = u8::from(node.transform != Affine2::IDENTITY);
++        arg_1e.extend_from_slice(&[has_xf, 0, 0, 0]);
++        if has_xf == 1 {
++            arg_1e.extend_from_slice(&node.transform.a.get().to_le_bytes());
++            arg_1e.extend_from_slice(&node.transform.b.get().to_le_bytes());
++            arg_1e.extend_from_slice(&node.transform.c.get().to_le_bytes());
++            arg_1e.extend_from_slice(&node.transform.d.get().to_le_bytes());
++            arg_1e.extend_from_slice(&node.transform.tx.get().to_le_bytes());
++            arg_1e.extend_from_slice(&node.transform.ty.get().to_le_bytes());
++        }
++        while arg_1e.len() & 3 != 0 {
++            arg_1e.push(0);
++        }
++        (0x05u32, arg_1e)
++    } else {
++        let export_path = node_to_export_path(node);
++        let (pts, types) = encode_path_to_cdr_points_types(&export_path, cx, cy)?;
++        let point_num =
++            u16::try_from(pts.len()).map_err(|_| ProbeError::LimitExceeded { limit: "cdr_curve_points".to_owned(), max: usize::from(u16::MAX) })?;
++
++        let mut arg_1e = Vec::new();
++        arg_1e.extend_from_slice(&point_num.to_le_bytes());
++        arg_1e.extend_from_slice(&0u16.to_le_bytes());
++        for (x_cdr, y_cdr) in &pts {
++            arg_1e.extend_from_slice(&x_cdr.to_le_bytes());
++            arg_1e.extend_from_slice(&y_cdr.to_le_bytes());
++        }
++        arg_1e.extend_from_slice(&types);
++        arg_1e.extend_from_slice(b"CCMETA");
++        encode_explicit_shape_meta(node, cx, cy, &bbox_payload, &mut arg_1e);
++        while arg_1e.len() & 3 != 0 {
++            arg_1e.push(0);
++        }
++        (0x03u32, arg_1e)
++    };
+ 
+-    // Build standard `loda` chunk (`chunk_type = 0x03` LineAndCurve, with `0x1e` coords, `0x14` fill_id, `0x0a` outl_id)
++    // Build standard `loda` chunk (`chunk_type = 0x03` LineAndCurve or `0x05` Bitmap, with `0x1e` coords, `0x14` fill_id, `0x0a` outl_id, `0x1f40` opacity)
+     let mut args: Vec<(u32, Vec<u8>)> = vec![(0x1e, arg_1e)];
+     if fill_id != 0 {
+         args.push((0x14, fill_id.to_le_bytes().to_vec()));
+@@ -4281,6 +4730,19 @@ fn encode_object_into_layer_ext(
+     if outl_id != 0 {
+         args.push((0x0a, outl_id.to_le_bytes().to_vec()));
+     }
++    let eff_opacity = match &node.transparency {
++        Some(coralcraft_doc::TransparencyStyle::Uniform { opacity }) => (node.opacity.get() * opacity.get()).clamp(0.0, 1.0),
++        _ => node.opacity.get().clamp(0.0, 1.0),
++    };
++    if eff_opacity < 1.0 - 1e-6 {
++        let mut op_arg = vec![0u8; if cdr_version < 1300 { 10 } else { 14 }];
++        let op_val = (eff_opacity * 1000.0).round().clamp(0.0, 1000.0) as u16;
++        op_arg.extend_from_slice(&op_val.to_le_bytes());
++        while op_arg.len() & 3 != 0 {
++            op_arg.push(0);
++        }
++        args.push((0x1f40, op_arg));
++    }
+     let num_args = args.len() as u32;
+     let start_of_args = 20u32;
+     let start_of_arg_types = 20u32.saturating_add(4u32.saturating_mul(num_args));
+@@ -4297,7 +4759,7 @@ fn encode_object_into_layer_ext(
+     loda.extend_from_slice(&num_args.to_le_bytes());
+     loda.extend_from_slice(&start_of_args.to_le_bytes());
+     loda.extend_from_slice(&start_of_arg_types.to_le_bytes());
+-    loda.extend_from_slice(&0x03u32.to_le_bytes()); // chunk_type = 0x03 (LineAndCurve)
++    loda.extend_from_slice(&chunk_type.to_le_bytes());
+     for off in &arg_offsets {
+         loda.extend_from_slice(&off.to_le_bytes());
+     }
+@@ -4310,11 +4772,34 @@ fn encode_object_into_layer_ext(
+     }
+ 
+     append_riff_chunk(&mut obj_children, *b"loda", &loda);
++    if !node.powerclip_children.is_empty() {
++        let mut pclp_children = Vec::new();
++        for child in node.powerclip_children.iter().rev() {
++            encode_object_into_layer_ext(
++                child,
++                cdr_version,
++                page_size,
++                next_style_id,
++                shared_styles.as_deref_mut(),
++                bmp_resources.as_deref_mut(),
++                &mut pclp_children,
++            )?;
++        }
++        append_riff_list(&mut obj_children, *b"pclp", &pclp_children);
++    }
+     if let ObjectKind::Unsupported(u) = &node.kind {
+         if !u.children.is_empty() {
+             let mut uchl_children = Vec::new();
+-            for uch in &u.children {
+-                encode_object_into_layer_ext(uch, page_size, next_style_id, shared_styles.as_deref_mut(), &mut uchl_children)?;
++            for uch in u.children.iter().rev() {
++                encode_object_into_layer_ext(
++                    uch,
++                    cdr_version,
++                    page_size,
++                    next_style_id,
++                    shared_styles.as_deref_mut(),
++                    bmp_resources.as_deref_mut(),
++                    &mut uchl_children,
++                )?;
+             }
+             append_riff_list(&mut obj_children, *b"uchl", &uchl_children);
+         }
+@@ -4447,7 +4932,7 @@ fn write_riff_document(doc: &Document, form_type: [u8; 4], version: u16) -> Resu
+         append_riff_chunk(&mut body, *b"plte", xml_pal.as_bytes());
+     }
+     for rc in &doc.residual.chunks {
+-        if !matches!(&rc.tag.0, b"vrsn" | b"dmta" | b"plte" | b"mcfg" | b"fild" | b"outl" | b"LIST") && !rc.payload.0.is_empty() {
++        if !matches!(&rc.tag.0, b"vrsn" | b"dmta" | b"plte" | b"mcfg" | b"fild" | b"outl" | b"bmp " | b"LIST") && !rc.payload.0.is_empty() {
+             append_riff_chunk(&mut body, rc.tag.0, &rc.payload.0);
+         }
+     }
+@@ -4460,10 +4945,12 @@ fn write_riff_document(doc: &Document, form_type: [u8; 4], version: u16) -> Resu
+         0usize
+     };
+     let mut next_style_id = 1u32;
++    let mut bmp_resources: (u32, Vec<u8>) = (1u32, Vec::new());
++    let mut content_body = Vec::new();
+     if !doc.master_layers.is_empty() {
+         let master_page_size = doc.pages.first().map(|p| p.size).unwrap_or_else(|| default_a4_page(1).size);
+         let mut mstr_children = Vec::new();
+-        for mlayer in &doc.master_layers {
++        for mlayer in doc.master_layers.iter().rev() {
+             let mut layer_children = Vec::new();
+             let lmta = encode_lmta_payload(mlayer);
+             append_riff_chunk(&mut layer_children, *b"lmta", &lmta);
+@@ -4472,12 +4959,12 @@ fn write_riff_document(doc: &Document, form_type: [u8; 4], version: u16) -> Resu
+                     append_riff_chunk(&mut layer_children, rc.tag.0, &rc.payload.0);
+                 }
+             }
+-            for obj in &mlayer.objects {
+-                encode_object_into_layer(obj, master_page_size, &mut next_style_id, &mut layer_children)?;
++            for obj in mlayer.objects.iter().rev() {
++                encode_object_into_layer_ext(obj, version, master_page_size, &mut next_style_id, None, Some(&mut bmp_resources), &mut layer_children)?;
+             }
+             append_riff_list(&mut mstr_children, *b"layr", &layer_children);
+         }
+-        append_riff_list(&mut body, *b"mstr", &mstr_children);
++        append_riff_list(&mut content_body, *b"mstr", &mstr_children);
+     }
+     for page in &doc.pages {
+         let mut page_children = Vec::new();
+@@ -4493,7 +4980,7 @@ fn write_riff_document(doc: &Document, form_type: [u8; 4], version: u16) -> Resu
+             }
+         }
+ 
+-        for layer in &page.layers {
++        for layer in page.layers.iter().rev() {
+             let mut layer_children = Vec::new();
+             let lmta = encode_lmta_payload(layer);
+             append_riff_chunk(&mut layer_children, *b"lmta", &lmta);
+@@ -4502,13 +4989,15 @@ fn write_riff_document(doc: &Document, form_type: [u8; 4], version: u16) -> Resu
+                     append_riff_chunk(&mut layer_children, rc.tag.0, &rc.payload.0);
+                 }
+             }
+-            for obj in &layer.objects {
+-                encode_object_into_layer(obj, page.size, &mut next_style_id, &mut layer_children)?;
++            for obj in layer.objects.iter().rev() {
++                encode_object_into_layer_ext(obj, version, page.size, &mut next_style_id, None, Some(&mut bmp_resources), &mut layer_children)?;
+             }
+             append_riff_list(&mut page_children, *b"layr", &layer_children);
+         }
+-        append_riff_list(&mut body, *b"page", &page_children);
++        append_riff_list(&mut content_body, *b"page", &page_children);
+     }
++    body.extend_from_slice(&bmp_resources.1);
++    body.extend_from_slice(&content_body);
+ 
+     let riff_size = 4u32.saturating_add(body.len() as u32);
+     let mut out = Vec::with_capacity(8usize.saturating_add(riff_size as usize));
+@@ -4538,10 +5027,12 @@ fn write_cdrx6_zip_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+ 
+     let mut next_style_id = 1u32;
+     let mut shared_styles = Vec::new();
++    let mut bmp_resources: (u32, Vec<u8>) = (1u32, Vec::new());
++    let mut mstr_block = Vec::new();
+     if !doc.master_layers.is_empty() {
+         let master_page_size = doc.pages.first().map(|p| p.size).unwrap_or_else(|| default_a4_page(1).size);
+         let mut mstr_children = Vec::new();
+-        for mlayer in &doc.master_layers {
++        for mlayer in doc.master_layers.iter().rev() {
+             let mut layer_children = Vec::new();
+             let lmta = encode_lmta_payload(mlayer);
+             append_riff_chunk(&mut layer_children, *b"lmta", &lmta);
+@@ -4550,12 +5041,12 @@ fn write_cdrx6_zip_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+                     append_riff_chunk(&mut layer_children, rc.tag.0, &rc.payload.0);
+                 }
+             }
+-            for obj in &mlayer.objects {
+-                encode_object_into_layer_ext(obj, master_page_size, &mut next_style_id, Some(&mut shared_styles), &mut layer_children)?;
++            for obj in mlayer.objects.iter().rev() {
++                encode_object_into_layer_ext(obj, version, master_page_size, &mut next_style_id, Some(&mut shared_styles), Some(&mut bmp_resources), &mut layer_children)?;
+             }
+             append_riff_list(&mut mstr_children, *b"layr", &layer_children);
+         }
+-        append_riff_list(&mut root_body, *b"mstr", &mstr_children);
++        append_riff_list(&mut mstr_block, *b"mstr", &mstr_children);
+     }
+ 
+     let mut page_entries: Vec<(String, Vec<u8>)> = Vec::with_capacity(doc.pages.len());
+@@ -4579,7 +5070,7 @@ fn write_cdrx6_zip_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+                 append_riff_chunk(&mut page_children, rc.tag.0, &rc.payload.0);
+             }
+         }
+-        for layer in &page.layers {
++        for layer in page.layers.iter().rev() {
+             let mut layer_children = Vec::new();
+             let lmta = encode_lmta_payload(layer);
+             append_riff_chunk(&mut layer_children, *b"lmta", &lmta);
+@@ -4588,8 +5079,8 @@ fn write_cdrx6_zip_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+                     append_riff_chunk(&mut layer_children, rc.tag.0, &rc.payload.0);
+                 }
+             }
+-            for obj in &layer.objects {
+-                encode_object_into_layer_ext(obj, page.size, &mut next_style_id, Some(&mut shared_styles), &mut layer_children)?;
++            for obj in layer.objects.iter().rev() {
++                encode_object_into_layer_ext(obj, version, page.size, &mut next_style_id, Some(&mut shared_styles), Some(&mut bmp_resources), &mut layer_children)?;
+             }
+             append_riff_list(&mut page_children, *b"layr", &layer_children);
+         }
+@@ -4607,6 +5098,8 @@ fn write_cdrx6_zip_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+     }
+ 
+     root_body.extend_from_slice(&shared_styles);
++    root_body.extend_from_slice(&bmp_resources.1);
++    root_body.extend_from_slice(&mstr_block);
+     let root_riff_size = 4u32.saturating_add(root_body.len() as u32);
+     let mut root_riff = Vec::with_capacity(8usize.saturating_add(root_riff_size as usize));
+     root_riff.extend_from_slice(b"RIFF");
+@@ -5501,7 +5994,7 @@ fn write_cmx1_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+         let mut next_style_id = 1u32;
+         let master_page_size = first_page.size;
+         let mut mstr_children = Vec::new();
+-        for mlayer in &doc.master_layers {
++        for mlayer in doc.master_layers.iter().rev() {
+             let mut layer_children = Vec::new();
+             let lmta = encode_lmta_payload(mlayer);
+             append_riff_chunk(&mut layer_children, *b"lmta", &lmta);
+@@ -5510,7 +6003,7 @@ fn write_cmx1_document(doc: &Document) -> Result<Vec<u8>, ProbeError> {
+                     append_riff_chunk(&mut layer_children, rc.tag.0, &rc.payload.0);
+                 }
+             }
+-            for obj in &mlayer.objects {
++            for obj in mlayer.objects.iter().rev() {
+                 encode_object_into_layer(obj, master_page_size, &mut next_style_id, &mut layer_children)?;
+             }
+             append_riff_list(&mut mstr_children, *b"layr", &layer_children);

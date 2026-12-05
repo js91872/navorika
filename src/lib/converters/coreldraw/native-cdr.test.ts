@@ -39,15 +39,29 @@ test('assertValidNativeCdrBytes distinguishes genuine CDR from masked interchang
   assert.throws(() => assertValidNativeCdrBytes(makeMinimalRiff('CDRX')), /Rejected CDRX/);
 });
 
-test('native CDR feature flag is disabled by default and blocks runtime use', async () => {
+test('native CDR 4-state feature gating blocks runtime use and separates engine presence from public approval', async () => {
   assert.equal(isNativeCdrFeatureFlagEnabled({}), false);
   const writer = getConfiguredCdrWriter({});
   assert.equal(writer.enabled, false);
   assert.equal(await writer.provider.available(), false);
 
   const caps = await getExperimentalCdrCapabilities({});
+  assert.equal(caps.experimentalEnabled, false);
+  assert.equal(caps.coreldrawAcceptanceVerified, false);
+  assert.equal(caps.publicEnabled, false);
+  assert.equal(caps.cdrWrite, false);
   assert.equal(caps.experimentalCdrWrite, false);
   assert.equal(caps.experimentalCdrProvider, 'none');
+
+  // Engine binary installed + public flag set WITHOUT CorelDRAW desktop verification must remain blocked.
+  const unverifiedPublic = await getExperimentalCdrCapabilities({
+    NAVORIKA_NATIVE_CDR_PUBLIC: 'true',
+    NAVORIKA_CORALCRAFT_BIN: process.execPath,
+    NAVORIKA_CORALCRAFT_SANDBOX: 'bwrap',
+  });
+  assert.equal(unverifiedPublic.publicEnabled, false);
+  assert.equal(unverifiedPublic.cdrWrite, false);
+  assert.equal(unverifiedPublic.experimentalCdrWrite, false);
 
   const req = new FormData();
   const pdf = new TextEncoder().encode('%PDF-1.7\n');
@@ -62,7 +76,19 @@ test('native CDR feature flag is disabled by default and blocks runtime use', as
   assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
 });
 
-test('CoralCraft provider runs isolated subprocess with prlimit/no-prefs and rejects fake outputs', async () => {
+test('CoralCraft provider refuses unsandboxed execution, passes secrets via stdin (--commands -), and rejects traversal/huge/malformed PDFs', async () => {
+  // 1. Refuse unsandboxed ('none' / bare 'prlimit' without bwrap) and uncontainerized 'container' mode fail-closed
+  for (const mode of ['none', 'prlimit', 'container']) {
+    const p = createCoralCraftCdrWriter(
+      resolveCoralCraftConfig({
+        NAVORIKA_CORALCRAFT_BIN: process.execPath,
+        NAVORIKA_CORALCRAFT_SANDBOX: mode,
+      }),
+    );
+    assert.equal(await p.available(), false, `expected mode ${mode} to fail availability`);
+    await assert.rejects(() => p.convert('/tmp/in.pdf', { directory: '/tmp' }), /unsandboxed|Container sandbox mode/);
+  }
+
   const pdfDoc = await PDFDocument.create();
   pdfDoc.addPage([200, 200]);
   const pdfBytes = await pdfDoc.save();
@@ -70,12 +96,15 @@ test('CoralCraft provider runs isolated subprocess with prlimit/no-prefs and rej
   await withCorelJob(async (dir) => {
     const inputPath = join(dir, 'in.pdf');
     const mockCli = join(dir, 'mock-coralcraft.sh');
+    const capturedArgsFile = join(dir, 'captured-argv.txt');
     await writeFile(inputPath, pdfBytes);
     await writeFile(
       mockCli,
       `#!/usr/bin/env bash
 set -e
-OUT_PATH=$(python3 -c 'import sys,json; print(json.loads(sys.argv[1])["path"])' "$9")
+printf '%s\n' "$*" > ${JSON.stringify(capturedArgsFile)}
+STDIN_JSON=$(cat)
+OUT_PATH=$(python3 -c 'import sys,json; steps=json.loads(sys.stdin.read()); assert steps[0]["params"]["password"]=="top-secret-pw"; print(steps[1]["params"]["path"])' <<< "$STDIN_JSON")
 python3 - "$OUT_PATH" <<'PY'
 import sys
 b = bytearray(24)
@@ -90,21 +119,62 @@ PY
       inputPath,
       originalName: 'demo-sheet.pdf',
       directory: dir,
+      password: 'top-secret-pw',
       env: {
         ...process.env,
-        NAVORIKA_NATIVE_CDR_ENABLED: 'true',
+        NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
         NAVORIKA_NATIVE_CDR_PROVIDER: 'coralcraft',
         NAVORIKA_CORALCRAFT_BIN: mockCli,
-        NAVORIKA_CORALCRAFT_SANDBOX: 'prlimit',
+        NAVORIKA_CORALCRAFT_SANDBOX: 'bwrap',
       },
     });
 
     assert.equal(result.fileName, 'demo-sheet.cdr');
     assert.equal(result.mime, 'application/vnd.corel-draw');
     assert.equal(result.noticeCode, 'experimental-native-cdr-unverified-desktop');
+
+    const { readFile } = await import('node:fs/promises');
+    const argvLine = await readFile(capturedArgsFile, 'utf8');
+    assert.equal(argvLine.trim(), 'run --commands -', 'CLI argv must not contain JSON params or passwords');
+    assert.equal(argvLine.includes('top-secret-pw'), false);
+
+    // 2. Reject path traversal outside job directory
+    const bwrapProvider = createCoralCraftCdrWriter(
+      resolveCoralCraftConfig({
+        NAVORIKA_CORALCRAFT_BIN: mockCli,
+        NAVORIKA_CORALCRAFT_SANDBOX: 'bwrap',
+      }),
+    );
+    await assert.rejects(
+      () => bwrapProvider.convert(join(dir, '../etc/passwd'), { directory: dir }),
+      /outside isolated job workspace/,
+    );
+    await assert.rejects(
+      () => bwrapProvider.convert(inputPath, { directory: dir, outputPath: '/tmp/escape.cdr' }),
+      /outside isolated job workspace/,
+    );
+
+    // 3. Reject malformed PDF before launching subprocess
+    const corruptPath = join(dir, 'corrupt.pdf');
+    await writeFile(corruptPath, '%PDF-1.7\nCORRUPT');
+    await assert.rejects(
+      () =>
+        convertPdfToExperimentalCdr({
+          inputPath: corruptPath,
+          originalName: 'corrupt.pdf',
+          directory: dir,
+          env: {
+            ...process.env,
+            NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
+            NAVORIKA_CORALCRAFT_BIN: mockCli,
+            NAVORIKA_CORALCRAFT_SANDBOX: 'bwrap',
+          },
+        }),
+      /Could not inspect the uploaded PDF structure safely/,
+    );
   });
 
-  // Also ensure >50-page PDFs fail cleanly before invoking worker
+  // 4. Reject >50-page PDFs cleanly before invoking worker
   const bigPdf = await PDFDocument.create();
   for (let i = 0; i < 51; i += 1) bigPdf.addPage([100, 100]);
   const bigBytes = await bigPdf.save();
@@ -112,8 +182,6 @@ PY
   await withCorelJob(async (dir) => {
     const inputPath = join(dir, 'big.pdf');
     await writeFile(inputPath, bigBytes);
-    const dummyProvider = createCoralCraftCdrWriter(resolveCoralCraftConfig({ NAVORIKA_CORALCRAFT_BIN: process.execPath }));
-    assert.equal(await dummyProvider.available(), true);
     await assert.rejects(
       () =>
         convertPdfToExperimentalCdr({
@@ -121,8 +189,9 @@ PY
           originalName: 'big.pdf',
           directory: dir,
           env: {
-            NAVORIKA_NATIVE_CDR_ENABLED: 'true',
+            NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
             NAVORIKA_CORALCRAFT_BIN: process.execPath,
+            NAVORIKA_CORALCRAFT_SANDBOX: 'bwrap',
           },
         }),
       /50-page conversion limit/,

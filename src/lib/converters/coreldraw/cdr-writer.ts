@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { createAsanConvertCdrWriter, resolveAsanConvertConfig } from './asanconvert-provider';
@@ -10,24 +10,55 @@ import { CorelConversionError, safeOutputStem } from './validation';
 export type NativeCdrProviderKind = 'coralcraft' | 'asanconvert';
 
 export interface ExperimentalCdrCapabilities {
+  engineInstalled: boolean;
+  experimentalEnabled: boolean;
+  coreldrawAcceptanceVerified: boolean;
+  publicEnabled: boolean;
+  cdrWrite: boolean;
   experimentalCdrWrite: boolean;
   experimentalCdrProvider: NativeCdrProviderKind | 'none';
   experimentalCdrNote: string;
 }
 
-export type CorelCapabilitiesWithExperimental = CorelCapabilities & Partial<ExperimentalCdrCapabilities>;
+export type CorelCapabilitiesWithExperimental = Omit<CorelCapabilities, 'cdrWrite'> & {
+  cdrWrite: boolean;
+} & Partial<ExperimentalCdrCapabilities>;
 
 export const unavailableCdrWriter: CdrWriterProvider = {
   async available() { return false; },
   async convert() { throw new Error('No verified native CDR writer is configured.'); },
 };
 
+export function resolveNativeCdrRolloutFlags(env: Record<string, string | undefined> = process.env) {
+  const experimentalEnabled =
+    env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL === 'true' || env.NAVORIKA_NATIVE_CDR_ENABLED === 'true';
+  const coreldrawAcceptanceVerified = env.NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED === 'true';
+  const publicRequested = env.NAVORIKA_NATIVE_CDR_PUBLIC === 'true';
+  return {
+    experimentalEnabled,
+    coreldrawAcceptanceVerified,
+    publicRequested,
+  };
+}
+
 export function isNativeCdrFeatureFlagEnabled(env: Record<string, string | undefined> = process.env): boolean {
-  return env.NAVORIKA_NATIVE_CDR_ENABLED === 'true';
+  const { experimentalEnabled, coreldrawAcceptanceVerified, publicRequested } = resolveNativeCdrRolloutFlags(env);
+  return experimentalEnabled || (publicRequested && coreldrawAcceptanceVerified);
 }
 
 export function resolveNativeCdrProviderName(env: Record<string, string | undefined> = process.env): NativeCdrProviderKind {
   return env.NAVORIKA_NATIVE_CDR_PROVIDER === 'asanconvert' ? 'asanconvert' : 'coralcraft';
+}
+
+export function getProviderInstance(env: Record<string, string | undefined> = process.env): {
+  providerName: NativeCdrProviderKind;
+  provider: CdrWriterProvider;
+} {
+  const providerName = resolveNativeCdrProviderName(env);
+  if (providerName === 'asanconvert') {
+    return { providerName, provider: createAsanConvertCdrWriter(resolveAsanConvertConfig(env)) };
+  }
+  return { providerName, provider: createCoralCraftCdrWriter(resolveCoralCraftConfig(env)) };
 }
 
 export function getConfiguredCdrWriter(env: Record<string, string | undefined> = process.env): {
@@ -38,39 +69,74 @@ export function getConfiguredCdrWriter(env: Record<string, string | undefined> =
   if (!isNativeCdrFeatureFlagEnabled(env)) {
     return { enabled: false, providerName: 'none', provider: unavailableCdrWriter };
   }
-  const providerName = resolveNativeCdrProviderName(env);
-  if (providerName === 'asanconvert') {
-    return { enabled: true, providerName, provider: createAsanConvertCdrWriter(resolveAsanConvertConfig(env)) };
-  }
-  return { enabled: true, providerName, provider: createCoralCraftCdrWriter(resolveCoralCraftConfig(env)) };
+  const { providerName, provider } = getProviderInstance(env);
+  return { enabled: true, providerName, provider };
 }
 
 export async function getExperimentalCdrCapabilities(env: Record<string, string | undefined> = process.env): Promise<ExperimentalCdrCapabilities> {
-  const { enabled, providerName, provider } = getConfiguredCdrWriter(env);
-  if (!enabled) {
+  const { experimentalEnabled, coreldrawAcceptanceVerified, publicRequested } = resolveNativeCdrRolloutFlags(env);
+  const { providerName, provider } = getProviderInstance(env);
+  const engineInstalled = await provider.available();
+  const publicEnabled = publicRequested && coreldrawAcceptanceVerified && engineInstalled;
+  const activeModeEnabled = engineInstalled && (experimentalEnabled || publicEnabled);
+
+  if (!experimentalEnabled && !publicRequested) {
     return {
+      engineInstalled,
+      experimentalEnabled: false,
+      coreldrawAcceptanceVerified,
+      publicEnabled: false,
+      cdrWrite: false,
       experimentalCdrWrite: false,
       experimentalCdrProvider: 'none',
-      experimentalCdrNote: 'Experimental native CDR output is disabled by default until CorelDRAW acceptance testing is completed.',
+      experimentalCdrNote: engineInstalled
+        ? 'Patched CoralCraft CDR7 engine is installed locally, but native .cdr output remains disabled until experimental opt-in or approved public rollout.'
+        : 'Experimental native CDR output is disabled by default until CorelDRAW acceptance testing is completed.',
     };
   }
-  const available = await provider.available();
-  if (!available) {
+
+  if (publicRequested && !coreldrawAcceptanceVerified) {
     return {
+      engineInstalled,
+      experimentalEnabled,
+      coreldrawAcceptanceVerified: false,
+      publicEnabled: false,
+      cdrWrite: false,
+      experimentalCdrWrite: engineInstalled && experimentalEnabled,
+      experimentalCdrProvider: providerName,
+      experimentalCdrNote:
+        'Public native CDR rollout is blocked because NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED is not set to true.',
+    };
+  }
+
+  if (!engineInstalled) {
+    return {
+      engineInstalled: false,
+      experimentalEnabled,
+      coreldrawAcceptanceVerified,
+      publicEnabled: false,
+      cdrWrite: false,
       experimentalCdrWrite: false,
       experimentalCdrProvider: providerName,
       experimentalCdrNote:
         providerName === 'coralcraft'
-          ? 'NAVORIKA_NATIVE_CDR_ENABLED=true, but the isolated CoralCraft CLI binary is missing or not executable.'
-          : 'NAVORIKA_NATIVE_CDR_ENABLED=true, but AsanConvert credentials or NAVORIKA_ALLOW_EXTERNAL_CDR_UPLOAD=true are missing.',
+          ? 'Native CDR requested, but the sandboxed CoralCraft CLI worker or bwrap/prlimit boundary is unavailable.'
+          : 'Native CDR requested, but AsanConvert credentials or NAVORIKA_ALLOW_EXTERNAL_CDR_UPLOAD=true are missing.',
     };
   }
+
   return {
-    experimentalCdrWrite: true,
+    engineInstalled: true,
+    experimentalEnabled,
+    coreldrawAcceptanceVerified,
+    publicEnabled,
+    cdrWrite: publicEnabled,
+    experimentalCdrWrite: activeModeEnabled,
     experimentalCdrProvider: providerName,
-    experimentalCdrNote:
-      providerName === 'coralcraft'
-        ? 'Experimental CoralCraft CDR7 writer enabled. Validated with libcdr; interactive CorelDRAW desktop acceptance remains unverified.'
+    experimentalCdrNote: publicEnabled
+      ? `Native CorelDRAW 7 (.cdr) export enabled via sandboxed ${providerName} engine.`
+      : providerName === 'coralcraft'
+        ? 'Experimental CoralCraft CDR7 engine enabled (text outlined). Validated with libcdr; interactive CorelDRAW desktop acceptance remains unverified.'
         : 'Experimental AsanConvert API adapter enabled. Files are transmitted to external AsanConvert API servers.',
   };
 }
@@ -83,16 +149,16 @@ export async function convertPdfToExperimentalCdr(params: {
   env?: Record<string, string | undefined>;
 }) {
   const env = params.env ?? process.env;
-  const { enabled, providerName, provider } = getConfiguredCdrWriter(env);
-  if (!enabled) {
-    throw new CorelConversionError('Experimental native CDR conversion is disabled on this server.', 403);
+  const caps = await getExperimentalCdrCapabilities(env);
+  if (!caps.publicEnabled && !caps.experimentalEnabled) {
+    throw new CorelConversionError('Native CDR conversion is disabled on this server until explicitly approved.', 403);
   }
-  if (!(await provider.available())) {
-    throw new CorelConversionError(`Configured native CDR provider (${providerName}) is unavailable.`, 503);
+  if (!caps.engineInstalled || caps.experimentalCdrProvider === 'none') {
+    throw new CorelConversionError(`Configured native CDR engine (${caps.experimentalCdrProvider}) is unavailable or lacks mandatory sandbox isolation.`, 503);
   }
+  const { providerName, provider } = getProviderInstance(env);
 
   // Enforce page limit cleanly before invoking native CDR backend.
-  const { readFile } = await import('node:fs/promises');
   const bytes = await readFile(params.inputPath);
   let pageCount = 0;
   try {
@@ -127,8 +193,10 @@ export async function convertPdfToExperimentalCdr(params: {
     version: result.version ?? 'cdr7',
     note:
       providerName === 'coralcraft'
-        ? `Generated experimental native CDR (${result.version ?? 'cdr7'}) via isolated CoralCraft worker (text outlined for broader viewer/editor compatibility). Interactive CorelDRAW desktop opening/editing requires manual acceptance verification.`
+        ? caps.publicEnabled
+          ? `Generated native CorelDRAW 7 (.cdr) via sandboxed CoralCraft engine (${result.version ?? 'cdr7'}).`
+          : `Generated experimental native CDR (${result.version ?? 'cdr7'}) via sandboxed CoralCraft worker (text outlined for compatibility). Interactive CorelDRAW desktop acceptance remains unverified.`
         : `Generated experimental CDR via AsanConvert external API (${result.version ?? 'cdr'}).`,
-    noticeCode: 'experimental-native-cdr-unverified-desktop',
+    noticeCode: caps.publicEnabled ? 'native-cdr7-verified' : 'experimental-native-cdr-unverified-desktop',
   };
 }

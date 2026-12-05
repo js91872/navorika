@@ -37,3 +37,9 @@ While CoralCraft parses PDFs cleanly via `hayro-interpret` (`vectorcraft-pdf`), 
    - Fix `corel-import` Z-order reversal for `LIST layr` object serialization;
    - Emit standard CDR `bmpt`/`CDIB` chunks for raster bitmaps and standard CDR `0x04` ArtisticText / `txsm` (or make `textAs: "outlines"` explicit in UI when editable text fidelity is not guaranteed).
 4. Execute Windows CorelDRAW X4/X7/2020/2024 interactive opening & editing tests using the committed fixtures in [docs/native-cdr-poc/samples/](file:///home/jaspal/navorika/docs/native-cdr-poc/samples).
+
+## Phase 2 Update
+
+- Gaps **#1 (`bmp ` `RImage` + `loda 0x05`)**, **#2 (Z-order front-to-back alignment)**, **#3 (boolean clip-group resolution)**, and uniform opacity (`loda 0x1f40`) have now been resolved via the patch series in [patches/coralcraft/](file:///home/jaspal/navorika/patches/coralcraft/README.md) (`b1a563b` base).
+- Expanded 56-PDF `libcdr` validation reduced mean pixel MAE from **`7.09%` -> `1.93%`** (median **`4.08%` -> `0.76%`**). See [PHASE2_FIDELITY_AND_HARDENING_REPORT.md](file:///home/jaspal/navorika/docs/native-cdr-poc/PHASE2_FIDELITY_AND_HARDENING_REPORT.md).
+- Public `.cdr` export remains **disabled (`cdrWrite: false`)** behind 4-state rollout gating until operator sign-off on Windows CorelDRAW using [coreldraw-desktop-acceptance-kit.zip](file:///home/jaspal/navorika/docs/native-cdr-poc/coreldraw-desktop-acceptance-kit.zip).

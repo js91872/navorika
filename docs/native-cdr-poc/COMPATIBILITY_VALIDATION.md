@@ -31,3 +31,8 @@ Before setting `NAVORIKA_NATIVE_CDR_ENABLED=true` and flipping `cdrWrite` capabi
 3. Verify page counts (`10_multipage_3pages_cdr7.cdr` = 3 pages) and exact sheet size (`24_cad_engineering_flange` = ISO A3 landscape).
 4. Inspect Document Palette / Object Properties CMYK channel values on `12_cmyk_pure_swatches_cdr7.cdr` (`100C`, `100M`, `100Y`, `100K`, `15C/85M/90Y/5K`).
 5. Confirm whether CorelDRAW reads shapes directly for Z-order and bezier node editing (Shape Tool `F10`), and confirm upstream fixes for bitmaps and live text before enabling unflagged public CDR downloads.
+
+## Phase 2 Acceptance Package
+
+- Updated Phase 2 samples converted with patched `coralcraft-cli` (fixing Z-order, standard `bmp ` `RImage` bitmaps, clip-group booleans, and `loda 0x1f40` opacity) are packaged in [coreldraw-desktop-acceptance-kit.zip](file:///home/jaspal/navorika/docs/native-cdr-poc/coreldraw-desktop-acceptance-kit.zip) (12 paired `.pdf` + `.cdr` files across all required categories, SHA-256 `manifest.json`, and `CORELDRAW_ACCEPTANCE_CHECKLIST.md`).
+- **Windows CorelDRAW desktop acceptance remains `UNVERIFIED`**; `NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED=false` and `NAVORIKA_NATIVE_CDR_PUBLIC=false` stay enforced in [cdr-writer.ts](file:///home/jaspal/navorika/src/lib/converters/coreldraw/cdr-writer.ts).

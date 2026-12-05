@@ -51,3 +51,7 @@ Visual accuracy (`MAE %`) measures Normalized Mean Absolute Error between page 1
 | `32_malformed_not_a_pdf.pdf` | 56 | 1 | 8.7 | 12,680 | 0 | — | — | — | — | Clean non-crashing rejection |
 | `33_large_2000_vectors.pdf` | 7,038 | 0 | 88.3 | 24,004 | 457,904 | 1 | **0.01%** | **0.01%** | 0.99% | 2,000 filled rects in `88.3 ms` at `24 MB` RSS |
 | `34_large_12pages_mixed.pdf` | 27,180 | 0 | 201.5 | 28,256 | 354,702 | **12** | 7.27% | 7.27% | 7.29% | All 12 pages converted in `201.5 ms`; page bg layer Z-order inverted |
+
+## Phase 2 Update (56-PDF Benchmark After CoralCraft Patches)
+
+For the post-patch Before-vs-After comparison across all **56 PDFs** (fixing Z-order, standard `bmp ` `RImage` bitmaps, clip-group booleans, and `loda 0x1f40` opacity — reducing Mean MAE from **`7.09%` -> `1.93%`** and Median MAE from **`4.08%` -> `0.76%`**), see [PHASE2_FIDELITY_AND_HARDENING_REPORT.md](file:///home/jaspal/navorika/docs/native-cdr-poc/PHASE2_FIDELITY_AND_HARDENING_REPORT.md), [benchmark-56-results.json](file:///home/jaspal/navorika/docs/native-cdr-poc/benchmark-56-results.json), and [benchmark-56-results.csv](file:///home/jaspal/navorika/docs/native-cdr-poc/benchmark-56-results.csv).

@@ -8,22 +8,26 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
+COPY patches/coralcraft /patches
 RUN git init coralcraft \
  && cd coralcraft \
  && git remote add origin https://github.com/yupoet/coralcraft.git \
  && git fetch --depth 1 origin b1a563bd09221c15c3491015f0e414a1d9ce9adb \
  && git checkout --quiet b1a563bd09221c15c3491015f0e414a1d9ce9adb \
+ && git apply /patches/0001-cdr-zorder-rimage-bmp-and-opacity.patch \
+ && git apply /patches/0002-corel-import-clip-booleans-opacity-and-bitmap-affine.patch \
  && cargo build --release --locked -p coralcraft-cli \
  && strip target/release/coralcraft-cli
 
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates fonts-dejavu-core fonts-liberation \
+    ca-certificates fonts-dejavu-core fonts-liberation util-linux \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 65532 --home-dir /nonexistent --shell /usr/sbin/nologin coralworker
 
 COPY --from=builder /build/coralcraft/target/release/coralcraft-cli /usr/local/bin/coralcraft-cli
+COPY --from=builder /patches/UPSTREAM_LICENSE-MIT /patches/UPSTREAM_LICENSE-APACHE /patches/UPSTREAM_NOTICE /usr/share/doc/coralcraft-cli/
 
 ENV CORALCRAFT_NO_PREFS=1 \
     LANG=C.UTF-8
