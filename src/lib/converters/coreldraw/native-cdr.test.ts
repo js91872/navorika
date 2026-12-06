@@ -195,6 +195,11 @@ test('acceptance binding requires live isolated non-root worker, mandatory SHA-2
       false,
     );
 
+    assert.equal(await isAcceptanceBoundToValidatedEngine({
+      ...baseEnv,
+      NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: VALID_BIN_SHA,
+    }, makeHealthyTelemetry({ patchSeries: 'phase2-0001-0003' })), false);
+
     // Full valid binding with matching SHA-256 + live kernel-isolated worker succeeds cleanly
     const fullCaps = await getExperimentalCdrCapabilities({
       ...baseEnv,
@@ -303,6 +308,11 @@ test('API enforces anonymous staging denial (including query params), secret pro
         res.end(JSON.stringify({ error: 'Password-protected PDFs require a document password.' }));
         return;
       }
+      if (rawText.includes('TRIGGER_CURVE_LIMIT')) {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'CDR7 encode failed: cdr_curve_points limit is 65535' }));
+        return;
+      }
       if (rawText.includes('TRIGGER_MALFORMED')) {
         res.writeHead(422, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'CoralCraft rejected malformed PDF structure.' }));
@@ -378,6 +388,18 @@ test('API enforces anonymous staging denial (including query params), secret pro
       ),
     );
     assert.equal(alphaRes.status, 422);
+
+    clearRateLimit('coreldraw:native-cdr:203.0.113.55');
+    const curveLimit = await POST(buildReq(
+      'https://navorika.com/api/coreldraw/convert',
+      new TextEncoder().encode('%PDF-1.4\nTRIGGER_CURVE_LIMIT\n%%EOF\n'),
+      'cdr',
+      { 'x-navorika-cdr-tester-token': VALID_STAGING_TOKEN },
+    ));
+    assert.equal(curveLimit.status, 422);
+    const curveError = await curveLimit.json() as { error: string };
+    assert.match(curveError.error, /shape that is too complex.*CorelDRAW-ready PDF or SVG/);
+    assert.doesNotMatch(curveError.error, /cdr_curve_points|65535/);
 
     const malformedRes = await POST(
       buildReq(

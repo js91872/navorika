@@ -66,6 +66,9 @@ jobs:
       - name: Run complete unit test suite
         run: npm test
 
+      - name: Verify CorelDRAW conversions and worker acceptance binding
+        run: npm run test:coreldraw
+
       - name: Check canonical URLs and processing disclosures
         run: node --import tsx --test scripts/seo-canonical-routing.test.mjs scripts/seo-trust-disclosures.test.mjs scripts/seo-related-tools.test.mjs scripts/seo-unix-time-accuracy.test.mjs scripts/seo-batch3-7-safeguards.test.mjs scripts/seo-image-quality.test.mjs scripts/seo-recovery-policy.test.mjs scripts/adsense-final-editorial-safeguards.test.mjs scripts/coreldraw-upload-first.test.mjs
 
