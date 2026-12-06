@@ -404,6 +404,13 @@ async def run_coralcraft_batch(
 
     if proc.returncode != 0:
         err_text = sanitize_error_text(stderr_bytes.decode("utf-8", errors="replace"), job_dir, secret)
+        if "cdr_curve_points" in err_text:
+            raise WorkerHttpError(
+                422,
+                "This PDF contains vector outlines that exceed the CDR7 curve complexity limit. "
+                "Native CDR conversion cannot preserve them safely yet. "
+                "Try CorelDRAW-ready PDF or SVG instead.",
+            )
         raise WorkerHttpError(422, f"CoralCraft rejected or could not convert the PDF safely. {err_text}".strip())
 
     parsed_steps: list[dict[str, Any]] = []
