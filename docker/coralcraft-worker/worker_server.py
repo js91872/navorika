@@ -512,6 +512,13 @@ async def execute_pdf_to_cdr_job(
                     if isinstance(w, str) and w.strip() and w.strip() not in warnings:
                         warnings.append(w.strip())
 
+        if any("the rest were left out" in warning for warning in warnings):
+            raise WorkerHttpError(
+                422,
+                "This PDF has more artwork than native CDR conversion can preserve. "
+                "Choose CorelDRAW-ready PDF or SVG.",
+            )
+
         has_alpha_mask = any(re.search(r"alpha transparency mask", w, re.IGNORECASE) for w in warnings)
         if has_alpha_mask and alpha_policy == "reject":
             raise WorkerHttpError(

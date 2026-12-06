@@ -48,7 +48,7 @@ index 84d8885a0..8d23af834 100644
                  self.warn(OUTLINED_TEXT_NOTE);
              }
 diff --git a/crates/pdf/src/import/state.rs b/crates/pdf/src/import/state.rs
-index abf7499d0..c814ea2ad 100644
+index abf7499d0..4db4575b6 100644
 --- a/crates/pdf/src/import/state.rs
 +++ b/crates/pdf/src/import/state.rs
 @@ -51,6 +51,8 @@ pub(super) fn grouped(
@@ -60,7 +60,7 @@ index abf7499d0..c814ea2ad 100644
      pub(super) paint: Paint,
      pub(super) opacity: f32,
      pub(super) stroke: Option<StrokeProps>,
-@@ -58,6 +60,103 @@ pub(super) struct GlyphRun {
+@@ -58,6 +60,105 @@ pub(super) struct GlyphRun {
      pub(super) overprint: bool,
  }
  
@@ -81,7 +81,9 @@ index abf7499d0..c814ea2ad 100644
 +        let points = path.elements().iter().map(|element| match element {
 +            PathEl::MoveTo(_) | PathEl::LineTo(_) => 1,
 +            PathEl::QuadTo(..) | PathEl::CurveTo(..) => 3,
-+            PathEl::ClosePath => 0,
++            // PathData may materialize an implicit closure as a line
++            // before CDR7 encoding. Reserve its point even if redundant.
++            PathEl::ClosePath => 1,
 +        }).sum::<usize>();
 +        if points == 0 {
 +            return;
@@ -164,7 +166,7 @@ index abf7499d0..c814ea2ad 100644
  /// How often a tiling pattern was read, and the art (as its paints) each reading drew with the
  /// swatch made for it.
  pub(super) type PatternReadings = (u32, Vec<(Vec<Paint>, String)>);
-@@ -322,3 +421,66 @@ mod stroke_outline_tests {
+@@ -322,3 +423,66 @@ mod stroke_outline_tests {
          assert!(dashed.elements().len() > 100, "dashed: {} elements", dashed.elements().len());
      }
  }
@@ -207,7 +209,7 @@ index abf7499d0..c814ea2ad 100644
 +                run.append(&ring(f64::from(col) * 14.0, f64::from(row) * 15.0));
 +            }
 +        }
-+        assert_eq!(run.cdr_points, 80_000);
++        assert_eq!(run.cdr_points, 100_000);
 +        let original = run.path.clone();
 +        let chunks = run.into_curve_paths();
 +        assert_eq!(chunks.len(), 2);
@@ -226,7 +228,7 @@ index abf7499d0..c814ea2ad 100644
 +        for _ in 0..8_192 {
 +            run.append(&ring(1.5, 2.5));
 +        }
-+        assert_eq!(run.cdr_points, CDR_CURVE_POINT_LIMIT + 1);
++        assert_eq!(run.cdr_points, 81_920);
 +        let original = run.path.clone();
 +        assert_eq!(run.into_curve_paths(), vec![original]);
 +    }
