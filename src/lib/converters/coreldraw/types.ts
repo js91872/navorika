@@ -14,7 +14,10 @@ export interface CorelCapabilities {
 
 export interface CdrWriterProvider {
   available(): Promise<boolean>;
-  convert(inputPath: string, options: Record<string, unknown>): Promise<{ path: string; version?: string }>;
+  convert(
+    inputPath: string,
+    options: Record<string, unknown>,
+  ): Promise<{ path: string; version?: string; warnings?: string[] }>;
 }
 
 export type ServerConversionKind =

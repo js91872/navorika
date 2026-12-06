@@ -17,6 +17,10 @@
    - **Paint opacity folding & bitmap affine preservation (`crates/corel-import/src/lib.rs`):** Folds `FillLayer`/`StrokeLayer` opacity onto vector nodes (skipping tessellated mesh children) and retains full affine matrices on `NodeKind::Image` nodes for rotated/skewed raster fidelity.
    - **Regression tests (`crates/corel-import/src/lib.rs`):** Adds `pdf_clip_group_uses_boolean_intersection_preserves_fill_opacity_and_image_affine`.
 
+3. [`0003-corel-import-detect-bitmap-alpha-mask.patch`](./0003-corel-import-detect-bitmap-alpha-mask.patch)
+   - **Transparent raster alpha-mask detection (`crates/corel-import/src/lib.rs`):** Detects embedded raster bitmaps with `alpha < 255` (`bitmap_alpha_mask`) in both `NodeKind::Image` and `crop_axis_aligned_image_to_cdr`, emitting `BITMAP_ALPHA_MASK_WARNING` in `ExportWarningLedger` so callers can warn or reject rather than silently emitting CDR files that render opaque black regions in viewers without `RI` alpha-mask support.
+   - **Regression tests (`crates/corel-import/src/lib.rs`):** Adds `bitmap_with_alpha_channel_emits_explicit_warning`.
+
 ## Applying & Verifying
 
 ```bash
@@ -25,6 +29,7 @@ cd coralcraft
 git checkout b1a563bd09221c15c3491015f0e414a1d9ce9adb
 git apply /path/to/navorika/patches/coralcraft/0001-cdr-zorder-rimage-bmp-and-opacity.patch
 git apply /path/to/navorika/patches/coralcraft/0002-corel-import-clip-booleans-opacity-and-bitmap-affine.patch
+git apply /path/to/navorika/patches/coralcraft/0003-corel-import-detect-bitmap-alpha-mask.patch
 cargo test -p coralcraft-cdr -p corel-import
 cargo build --release --locked -p coralcraft-cli
 ```

@@ -1,0 +1,27 @@
+services:
+  coralcraft-worker:
+    image: navorika/coralcraft-worker:b1a563b-p2
+    build:
+      context: ../..
+      dockerfile: docker/coralcraft-worker/Dockerfile
+    user: "65532:65532"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    pids_limit: 32
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m
+    environment:
+      CORALCRAFT_NO_PREFS: "1"
+      LANG: "C.UTF-8"
+      NAVORIKA_CORALCRAFT_SANDBOX: "container"
+      NAVORIKA_CORALCRAFT_CONTAINERIZED: "true"
+      NAVORIKA_CORALCRAFT_WORKER_UID: "65532"
+      NAVORIKA_CORALCRAFT_REQUIRE_CONTAINER_MEM_LIMIT: "true"
+    restart: "no"

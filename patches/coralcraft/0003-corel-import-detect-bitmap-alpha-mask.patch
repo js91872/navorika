@@ -1,0 +1,93 @@
+diff --git a/crates/corel-import/src/lib.rs b/crates/corel-import/src/lib.rs
+index 7349d22..6dcc1c0 100644
+--- a/crates/corel-import/src/lib.rs
++++ b/crates/corel-import/src/lib.rs
+@@ -778,6 +778,8 @@ const MESH_OPACITY_WARNING: &str = "mesh point opacity is dropped in CDR/CMX, so
+ // CoralCraft (P3 Task T1)
+ const TEXTURE_FILL_WARNING: &str =
+     "texture fill is synthesized to tiles in CDR/CMX; the texture definition and its parameters do not survive the round trip";
++const BITMAP_ALPHA_MASK_WARNING: &str =
++    "raster bitmap contains an alpha transparency mask (CDR7 RI mask); reliable alpha preservation across CDR viewers is unverified and transparent regions may render as solid black";
+ 
+ #[derive(Default)]
+ struct ExportWarningLedger {
+@@ -796,6 +798,7 @@ struct ExportWarningLedger {
+     unsupported_bitmap_effects: BTreeSet<String>,
+     missing_image_pixels: bool,
+     undecodable_image_pixels: bool,
++    bitmap_alpha_mask: bool,
+     conversion_error: Option<String>,
+ }
+ 
+@@ -836,6 +839,9 @@ impl ExportWarningLedger {
+         if self.undecodable_image_pixels {
+             warnings.push(DECODE_IMAGE_WARNING.to_owned());
+         }
++        if self.bitmap_alpha_mask {
++            warnings.push(BITMAP_ALPHA_MASK_WARNING.to_owned());
++        }
+         warnings
+     }
+ 
+@@ -3025,6 +3031,9 @@ fn convert_vc_node_to_cdr_with_expected(
+             let sy = a2.hypot(a3).max(1e-3);
+             let dpi_x = F64::new((72.0 / sx).clamp(1.0, 9600.0)).unwrap_or_else(|_| F64::new(72.0).unwrap_or(F64::ONE));
+             let dpi_y = F64::new((72.0 / sy).clamp(1.0, 9600.0)).unwrap_or_else(|_| F64::new(72.0).unwrap_or(F64::ONE));
++            if rgba_pixels.chunks_exact(4).any(|px| px[3] < 255) {
++                warnings.bitmap_alpha_mask = true;
++            }
+             ObjectKind::Bitmap { pixel_width: pw, pixel_height: ph, dpi_x, dpi_y, rgba_pixels }
+         }
+         _ => {
+@@ -3186,6 +3195,9 @@ fn crop_axis_aligned_image_to_cdr(
+     let dpi_y = F64::new((72.0 / a3.max(1e-3)).clamp(1.0, 9600.0)).unwrap_or_else(|_| F64::new(72.0).unwrap_or(F64::ONE));
+     let new_tx = tx + f64::from(px0) * a0;
+     let new_ty = ty + f64::from(py0) * a3;
++    if cropped.chunks_exact(4).any(|px| px[3] < 255) {
++        warnings.bitmap_alpha_mask = true;
++    }
+     let mut cnode = ObjectNode::new(
+         ObjectId(node.id.0.max(1)),
+         node.name.clone(),
+@@ -4370,4 +4382,41 @@ mod tests {
+         }
+         assert!(objs[1].transform.b.get().abs() > 0.1, "expected rotated bitmap affine matrix preserved");
+     }
++
++    #[test]
++    fn bitmap_with_alpha_channel_emits_explicit_warning() {
++        let mut vdoc = VcDocument::new(200.0, 200.0);
++        let mut png_bytes = Vec::new();
++        let img = image::RgbaImage::from_fn(2, 2, |x, _y| {
++            if x == 0 { image::Rgba([220, 40, 30, 0]) } else { image::Rgba([220, 40, 30, 255]) }
++        });
++        img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png).unwrap();
++        let blob = ImageBlob::new("image/png", png_bytes);
++        let key = blob.content_key();
++        vdoc.images.insert(key.clone(), blob);
++        let im_node = Node::new(
++            NodeId(20),
++            NodeKind::Image(Box::new(ImageObject {
++                key,
++                width: 2,
++                height: 2,
++                xf: Affine::scale_non_uniform(50.0, 50.0),
++                link: None,
++                placement: Default::default(),
++                pixels: None,
++            })),
++        );
++        let mut layer = Node::layer(NodeId(1), "Page 1", LayerColor::Preset(0));
++        if let NodeKind::Layer { children, .. } = &mut layer.kind {
++            *children = vec![Arc::new(im_node)];
++        }
++        vdoc.layers = vec![Arc::new(layer)];
++
++        let (_bytes, warnings) = write_cdr7_document_with_warnings(&vdoc).expect("export");
++        assert!(
++            warnings.iter().any(|w| w.contains("alpha transparency mask")),
++            "expected alpha mask warning, got {:?}",
++            warnings
++        );
++    }
+ }

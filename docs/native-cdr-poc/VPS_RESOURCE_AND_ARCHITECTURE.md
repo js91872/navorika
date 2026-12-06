@@ -1,4 +1,4 @@
-# VPS Resource, Performance, and Sandboxed Architecture Analysis
+# VPS Resource, Performance, and Production Hardening Architecture
 
 ## 1. Empirical Build vs Runtime Resource Measurements
 
@@ -6,35 +6,38 @@ Measured directly on the Linux workspace (`4 vCPU`, `7.5 GiB` RAM + `2.0 GiB` sw
 
 | Workload Phase | Wall Time | Peak Memory | Notes |
 | --- | ---: | ---: | --- |
-| **Building `coralcraft-cli` (`cargo build --release`)** | **34m 07s** | **2.25 GB RSS (`rustc`) / ~4.7 GB total RAM+swap** | Triggered by `[profile.release] lto = "thin"`, `codegen-units = 1` over the full workspace dependency graph |
+| **Building `coralcraft-cli` (`cargo build --release --locked`)** | **23–34 min** | **2.25–3.2 GB RSS** | Triggered by `[profile.release] lto = "thin"`, `codegen-units = 1` over the workspace graph |
 | **Runtime conversion — Simple/CAD vectors (`01`, `02`, `24`, `33`)** | **42 – 195 ms** | **19.1 – 26.6 MB RSS** | `33_large_2000_vectors.pdf` (2,000 shapes) completed in `88.3 ms` at `24.0 MB` RSS |
-| **Runtime conversion — Text / Multipage / Raster (`03`–`29`, `34`)** | **84 – 4,493 ms (median `139.7 ms`)** | **20.5 – 29.9 MB RSS (median `26.5 MB`)** | `34_large_12pages_mixed.pdf` (12 pages) completed in `201.5 ms` at `28.3 MB` RSS |
-| **Runtime rejection — Encrypted / Malformed PDF (`30`–`32`)** | **8.7 – 29.4 ms** | **12.7 – 13.1 MB RSS** | Clean early exit without hang or crash |
+| **Runtime conversion — Text / Multipage / Raster / Z-order** | **51 – 454 ms** (cold font lookup up to `7.18 s`) | **19.2 – 29.9 MB RSS** | `34_large_12pages_mixed.pdf` (12 pages) completed in `453.7 ms`; patched 56-PDF Mean MAE `1.93%` |
+| **Runtime preflight / rejection (`30`–`32`, `53`–`55`, `38`)** | **8.7 – 173 ms** | **12.7 – 13.1 MB RSS** | Isolated `bwrap` preflight rejects >50 pages (`53`), encrypted/malformed inputs, and unverified alpha-mask bitmaps (`38`) |
+| **6-way simultaneous `bwrap` stress test (`maxConcurrent=2`)** | **888 ms total** | **`<= 2` active slots** | All 6 queued jobs (`01`, `04`, `08`, `13`, `34`, `35`) succeeded; `Active jobs: 0`, `/tmp` delta `0`, zero orphan processes |
 
-### Critical Deployment Takeaway
-- **Never compile `coralcraft-cli` on the production Navorika VPS.** Compiling with Rust `1.95.0` consumes multiple GBs of RAM/swap and >30 CPU minutes on a 4-core VM, risking PM2/Nginx OOM starvation.
-- Build the pinned binary on CI or a dedicated builder using [docker/coralcraft-worker/Dockerfile](file:///home/jaspal/navorika/docker/coralcraft-worker/Dockerfile) and ship only the stripped ELF binary (`~77 MB` unstripped, smaller stripped) or isolated container image.
+### Critical VPS Build Rule
+- **Never install Rust or compile `coralcraft-cli` on the production Debian VPS.**
+- Build the stripped binary off-box via [docker/coralcraft-worker/Dockerfile](file:///home/jaspal/navorika/docker/coralcraft-worker/Dockerfile) (`0001`, `0002`, `0003` patches applied on `b1a563bd09221c15c3491015f0e414a1d9ce9adb`) and deploy only the signed/hashed ELF binary (or container image) to `/opt/navorika/bin/coralcraft-cli`.
 
-## 2. Feature-Flagged Integration & Sandbox Architecture
+## 2. Production Hardening Controls
 
-All production safety rails remain intact and native CDR output is **disabled by default**:
-
-- **Environment Gates** (defined in [cdr-writer.ts](file:///home/jaspal/navorika/src/lib/converters/coreldraw/cdr-writer.ts)):
-  - `NAVORIKA_NATIVE_CDR_ENABLED`: must strictly equal `'true'` (default `false`). When unset, `POST /api/coreldraw/convert` rejects `output=cdr` with `HTTP 403`, `/api/coreldraw/capabilities` keeps `experimentalCdrWrite: false` and `cdrWrite: false`, and the frontend UI stays byte-for-byte identical in behavior to `main`.
-  - `NAVORIKA_NATIVE_CDR_PROVIDER`: `'coralcraft'` (default) or `'asanconvert'`.
-  - `NAVORIKA_CORALCRAFT_BIN`: path to verified `coralcraft-cli` binary (default `/usr/local/bin/coralcraft-cli`).
-  - `NAVORIKA_CORALCRAFT_TEXT_MODE`: `'outlines'` (default for broad `libcdr` / third-party readability) or `'text'`.
-  - `NAVORIKA_CORALCRAFT_VERSION`: `'cdr7'` (default; `31/31` `libcdr` pass) or `'cdrx'` (`18/31` `libcdr` pass).
-  - `NAVORIKA_CORALCRAFT_SANDBOX`: `'auto' | 'bwrap' | 'prlimit' | 'none'`.
-
-- **Defense-in-Depth Runtime Flow**:
-  1. **Upload Gate** ([assertCorelUpload](file:///home/jaspal/navorika/src/lib/converters/coreldraw/validation.ts)): extension `.pdf`, MIME `application/pdf`, `<= 15 MB`, `%PDF-` magic header.
-  2. **Rate & Concurrency Limit**: `rateLimit('coreldraw:ip', 10, 60_000)` + `withCorelJob` (`MAX_CONCURRENT_JOBS = 2` per Node process) with deterministic `finally` cleanup.
-  3. **PDF Page Preflight**: `pdf-lib` checks encryption and `<= 50` pages before spawning native workers.
-  4. **Sandboxed Execution** ([coralcraft-provider.ts](file:///home/jaspal/navorika/src/lib/converters/coreldraw/coralcraft-provider.ts) & [docker/coralcraft-worker/README.md](file:///home/jaspal/navorika/docker/coralcraft-worker/README.md)): non-root execution, `CORALCRAFT_NO_PREFS=1`, `HOME` bound to temporary job directory, `prlimit` (`--as=512MB`, `--cpu=30s`, `--fsize=60MB`), optional `bwrap --unshare-net` / Docker `--network=none --read-only --cap-drop=ALL --pids-limit=32`, and `30s` kill timeout.
-  5. **Anti-Spoofing Output Gate** ([assertValidNativeCdrBytes](file:///home/jaspal/navorika/src/lib/converters/coreldraw/cdr-signature.ts)): confirms output bytes match `RIFF CDR[6-9A-G]` or ZCF ZIP container and rejects `CMX1`, `CDRX`, `%PDF-`, `%!PS`, or `<svg>` disguised with `.cdr`.
-  6. **HTTP Headers**: `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow, noarchive`, `X-Conversion-Notice-Code: experimental-native-cdr-unverified-desktop`.
-
-## 3. VPS Capacity Sizing (Once Approved for Production)
-
-At `20–30 MB` RSS and `~140 ms` typical latency per job (`MAX_CONCURRENT_JOBS = 2` -> `~60 MB` worst-case worker RAM overhead), a 2 vCPU / 2 GB RAM VPS can comfortably host the `coralcraft-cli` worker alongside Next.js + PM2, provided compilation happens off-box, concurrency stays bounded to 2–4 jobs, and a `512 MB` `prlimit` memory ceiling prevents pathological PDF spikes.
+1. **Dedicated Non-Root Service & Worker Identity (`UID 65532`)**:
+   - Create a dedicated unprivileged account on the Debian VPS (`coralworker` / UID `65532` or non-root `navorika` PM2 user).
+   - `coralcraft-provider.ts` explicitly rejects UID `0` or EUID `0` fail-closed (`503`) even when Bubblewrap is installed, and optionally binds `NAVORIKA_CORALCRAFT_WORKER_UID=65532`.
+2. **Mandatory Sandboxing (`bwrap` + `prlimit`, or hardened `container`)**:
+   - Host VPS installs `bubblewrap` and `util-linux` (`prlimit`): executes `--unshare-net --unshare-ipc --unshare-pid --unshare-uts --cap-drop ALL --die-with-parent --new-session --tmpfs /tmp --bind jobDir jobDir --clearenv` wrapping `prlimit --as=... --cpu=... --fsize=... --nproc=32`.
+   - Container mode (`docker/coralcraft-worker/Dockerfile`) enforces `USER 65532:65532`, `--memory=512m --memory-swap=512m --pids-limit=32 --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges`.
+3. **Isolated Complex PDF Preflight**:
+   - `cdr-writer.ts` performs zero PDF parsing in Node.js; complex PDF inspection (`document.pdfInfo` — encryption/password, `<= 50` pages, `<= 20,000 pt` dimensions) executes strictly inside the isolated `bwrap` + `prlimit` boundary before `document.open`/`document.export`.
+   - `conversion-pipeline.ts` runs Poppler `pdfinfo` inside `bwrap` + `prlimit` when available on Linux hosts.
+4. **Concurrency, Bounded Queue & Rate Limits**:
+   - `job-manager.ts`: `NAVORIKA_CORELDRAW_MAX_CONCURRENT_JOBS=2` (max 4), `NAVORIKA_CORELDRAW_MAX_QUEUE_LENGTH=6`, `NAVORIKA_CORELDRAW_QUEUE_TIMEOUT_MS=15000`, request `AbortSignal` propagation, guaranteed `rm -rf` temp-dir cleanup in `finally`.
+   - `convert/route.ts`: Per-IP (`10/min` base; `5/min` native CDR) + global native CDR burst limit (`20/min`) with `429 Retry-After` and `503 Retry-After: 5` on queue overflow/timeout.
+5. **Tester Staging Auth & Strict Acceptance Binding**:
+   - Public internet requests CANNOT bypass desktop acceptance via `NAVORIKA_NATIVE_CDR_EXPERIMENTAL=true`. Unapproved staging native CDR requires `x-navorika-cdr-tester-token` / `Authorization: Bearer` matching `NAVORIKA_NATIVE_CDR_STAGING_TOKEN` (>= 24 chars, constant-time SHA-256 comparison).
+   - Public rollout requires ALL five flags simultaneously:
+     - `NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED=true`
+     - `NAVORIKA_CORELDRAW_ACCEPTED_ENGINE=coralcraft:b1a563bd09221c15c3491015f0e414a1d9ce9adb:phase2-0001-0003`
+     - `NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256=<64-hex-sha256-of-coralcraft-cli>`
+     - `NAVORIKA_CORALCRAFT_TEXT_MODE=outlines` (`cdr7` only)
+     - `NAVORIKA_NATIVE_CDR_PUBLIC=true`
+6. **Transparent PNG Alpha-Mask Protection & Outlined Curve Disclosure**:
+   - Patch `0003` emits explicit export warning whenever embedded raster images contain `alpha < 255`. By default (`NAVORIKA_CORALCRAFT_ALPHA_BITMAP_POLICY=reject`), native CDR rejects such PDFs (`422`) recommending PDF/SVG fallback instead of risking opaque black boxes.
+   - Text stays outlined (`textAs: "outlines"`) and headers/UI disclose that text is editable as curves rather than live text.
