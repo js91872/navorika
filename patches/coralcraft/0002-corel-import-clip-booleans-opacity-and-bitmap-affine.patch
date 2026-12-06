@@ -1,0 +1,612 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 1d71eb0..6b65ec3 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1076,6 +1076,7 @@ dependencies = [
+  "vectorcraft-doc",
+  "vectorcraft-format",
+  "vectorcraft-geom",
++ "vectorcraft-pathops",
+ ]
+ 
+ [[package]]
+diff --git a/crates/corel-import/Cargo.toml b/crates/corel-import/Cargo.toml
+index ebed416..f34c3dc 100644
+--- a/crates/corel-import/Cargo.toml
++++ b/crates/corel-import/Cargo.toml
+@@ -18,6 +18,7 @@ thiserror.workspace = true
+ vectorcraft-color.workspace = true
+ vectorcraft-doc.workspace = true
+ vectorcraft-geom.workspace = true
++vectorcraft-pathops.workspace = true
+ 
+ [dev-dependencies]
+ vectorcraft-format.workspace = true
+diff --git a/crates/corel-import/src/lib.rs b/crates/corel-import/src/lib.rs
+index 33a8174..7349d22 100644
+--- a/crates/corel-import/src/lib.rs
++++ b/crates/corel-import/src/lib.rs
+@@ -30,9 +30,10 @@ use vectorcraft_doc::{
+     pattern::{PatternDef as VcPatternDef, TwoColorKind as VcTwoColorKind, TwoColorSource as VcTwoColorSource},
+ };
+ use vectorcraft_geom::{
+-    Affine, BezPath, FillRule as VcFillRule, PathData, PathEl, Point as VcPoint, Rect as VcRect, Vec2,
++    Affine, BezPath, FillRule as VcFillRule, PathData, PathEl, Point as VcPoint, Rect as VcRect, Shape as VcShape, Vec2,
+     shapes::{self, CornerKind as VcCornerKind},
+ };
++use vectorcraft_pathops::{BoolOp, Cap as PathOpsCap, DEFAULT_PRECISION, Join as PathOpsJoin, outline_stroke, try_boolean};
+ 
+ pub use coralcraft_color;
+ pub use coralcraft_doc;
+@@ -2786,6 +2787,7 @@ fn convert_vc_node_to_cdr_with_expected(
+     }
+     let expanded;
+     let mut drops_mesh_point_opacity = false;
++    let is_mesh_orig = matches!(node.kind, NodeKind::Mesh(_));
+     let node = if vectorcraft_doc::live::is_live(node) {
+         drops_mesh_point_opacity = live_drops_mesh_point_opacity(node);
+         expanded = vectorcraft_doc::live::expand_deep(node, None);
+@@ -2796,7 +2798,8 @@ fn convert_vc_node_to_cdr_with_expected(
+     } else {
+         node
+     };
+-    let (fill, outline, item_effects) = convert_vc_appearance_to_cdr(&node.appearance, doc, warnings);
++    let fold_layer_opacity = !is_mesh_orig && !(drops_mesh_point_opacity && node.id.0 == 0);
++    let (fill, outline, item_effects, layer_opacity) = convert_vc_appearance_to_cdr(&node.appearance, doc, warnings);
+     if let NodeKind::Text(tobj) = &node.kind {
+         for run in &tobj.runs {
+             let _ = map_vc_paint_to_cdr_color(&run.style.fill, warnings);
+@@ -2898,27 +2901,33 @@ fn convert_vc_node_to_cdr_with_expected(
+             ObjectKind::Path(map_vc_path_to_cdr(&pd, *rule, offset))
+         }
+         NodeKind::Group { children, clip } => {
++            let is_restored_powerclip = expected.is_some()
++                || meta.is_some_and(|m| m.object_meta.get(&node.id.0).is_some_and(|om| !om.original.powerclip_children.is_empty()));
+             if *clip && !children.is_empty() {
+-                if let Some(first) = children.first() {
+-                    let expected_frame = expected.and_then(|expected| {
+-                        let NodeKind::Group { children: expected_children, clip: true } = &expected.projection.kind else {
+-                            return None;
+-                        };
+-                        if expected.original.powerclip_children.is_empty() {
+-                            return None;
++                if is_restored_powerclip {
++                    if let Some(first) = children.first() {
++                        let expected_frame = expected.and_then(|expected| {
++                            let NodeKind::Group { children: expected_children, clip: true } = &expected.projection.kind else {
++                                return None;
++                            };
++                            if expected.original.powerclip_children.is_empty() {
++                                return None;
++                            }
++                            Some(ExpectedNode { projection: expected_children.first()?, original: expected.original })
++                        });
++                        let frame = convert_vc_node_to_cdr_with_expected(first, offset, doc, meta, expected_frame, expected_doc, warnings).object;
++                        for (index, child) in children.iter().skip(1).enumerate() {
++                            let expected_child = expected.and_then(|expected| expected_powerclip_child(expected, child, index));
++                            powerclip_children
++                                .push(convert_vc_node_to_cdr_with_expected(child, offset, doc, meta, expected_child, expected_doc, warnings).object);
+                         }
+-                        Some(ExpectedNode { projection: expected_children.first()?, original: expected.original })
+-                    });
+-                    let frame = convert_vc_node_to_cdr_with_expected(first, offset, doc, meta, expected_frame, expected_doc, warnings).object;
+-                    for (index, child) in children.iter().skip(1).enumerate() {
+-                        let expected_child = expected.and_then(|expected| expected_powerclip_child(expected, child, index));
+-                        powerclip_children
+-                            .push(convert_vc_node_to_cdr_with_expected(child, offset, doc, meta, expected_child, expected_doc, warnings).object);
++                        powerclip_frame = Some(frame.clone());
++                        frame.kind
++                    } else {
++                        ObjectKind::Group { children: Vec::new() }
+                     }
+-                    powerclip_frame = Some(frame.clone());
+-                    frame.kind
+                 } else {
+-                    ObjectKind::Group { children: Vec::new() }
++                    convert_vc_clip_group_to_cdr(children, node.opacity, offset, doc, meta, warnings)
+                 }
+             } else {
+                 let cdr_children = children
+@@ -3035,8 +3044,11 @@ fn convert_vc_node_to_cdr_with_expected(
+     }
+     if let NodeKind::Image(im) = &node.kind {
+         let local_xf = affine_mul(Affine::translate(neg_offset), im.xf);
+-        let [_, _, _, _, tx, ty] = local_xf.as_coeffs();
+-        cnode.transform = Affine2::translation(tx, ty).unwrap_or(Affine2::IDENTITY);
++        let [a0, a1, a2, a3, tx, ty] = local_xf.as_coeffs();
++        let sx = a0.hypot(a1).max(1e-3);
++        let sy = a2.hypot(a3).max(1e-3);
++        cnode.transform = Affine2::new(a0 / sx, a1 / sx, a2 / sy, a3 / sy, tx, ty)
++            .unwrap_or_else(|_| Affine2::translation(tx, ty).unwrap_or(Affine2::IDENTITY));
+     }
+     if let Some(frame) = powerclip_frame {
+         cnode.fill = frame.fill;
+@@ -3046,7 +3058,9 @@ fn convert_vc_node_to_cdr_with_expected(
+         cnode.transparency = frame.transparency;
+         cnode.effects = frame.effects;
+     } else {
+-        cnode.opacity = F64::new(f64::from(node.opacity.clamp(0.0, 1.0))).unwrap_or(F64::ONE);
++        let applied_layer_op = if fold_layer_opacity && node.id.0 != 0 { layer_opacity } else { 1.0 };
++        let eff_opacity = (f64::from(node.opacity.clamp(0.0, 1.0)) * f64::from(applied_layer_op)).clamp(0.0, 1.0);
++        cnode.opacity = F64::new(eff_opacity).unwrap_or(F64::ONE);
+         cnode.effects = effects;
+     }
+     cnode.visible = node.visible;
+@@ -3059,13 +3073,367 @@ fn convert_vc_node_to_cdr_with_expected(
+     ConvertedObject { object: cnode, shell_restored: false }
+ }
+ 
++fn is_axis_aligned_rect_bez(bp: &BezPath, bbox: VcRect) -> bool {
++    let mut moves = 0usize;
++    let mut lines = 0usize;
++    let mut closes = 0usize;
++    let mut cur = VcPoint::ZERO;
++    for el in bp.elements() {
++        match *el {
++            PathEl::MoveTo(p) => {
++                moves = moves.saturating_add(1);
++                if moves > 1 {
++                    return false;
++                }
++                cur = p;
++                let near_x = (p.x - bbox.x0).abs() < 1e-2 || (p.x - bbox.x1).abs() < 1e-2;
++                let near_y = (p.y - bbox.y0).abs() < 1e-2 || (p.y - bbox.y1).abs() < 1e-2;
++                if !near_x || !near_y {
++                    return false;
++                }
++            }
++            PathEl::LineTo(p) => {
++                lines = lines.saturating_add(1);
++                let dx = (p.x - cur.x).abs();
++                let dy = (p.y - cur.y).abs();
++                if dx > 1e-2 && dy > 1e-2 {
++                    return false;
++                }
++                cur = p;
++            }
++            PathEl::ClosePath => closes = closes.saturating_add(1),
++            PathEl::QuadTo(..) | PathEl::CurveTo(..) => return false,
++        }
++    }
++    moves == 1 && (3..=5).contains(&lines) && closes <= 1
++}
++
++fn node_clip_path_data(node: &Node) -> Option<(PathData, VcFillRule)> {
++    let expanded;
++    let n = if vectorcraft_doc::live::is_live(node) {
++        expanded = vectorcraft_doc::live::expand_deep(node, None);
++        &expanded
++    } else {
++        node
++    };
++    match &n.kind {
++        NodeKind::Path { path, rule, .. } => Some((path.clone(), *rule)),
++        _ => n.path_data().cloned().map(|pd| (pd, VcFillRule::NonZero)),
++    }
++}
++
++fn crop_axis_aligned_image_to_cdr(
++    im: &ImageObject,
++    clip_bbox: VcRect,
++    offset: Vec2,
++    node: &Node,
++    parent_opacity: f32,
++    doc: &VcDocument,
++    warnings: &mut ExportWarningLedger,
++) -> Option<ObjectNode> {
++    let local_xf = affine_mul(Affine::translate(Vec2::new(-offset.x, -offset.y)), im.xf);
++    let [a0, a1, a2, a3, tx, ty] = local_xf.as_coeffs();
++    if a1.abs() > 1e-5 || a2.abs() > 1e-5 || a0 <= 0.0 || a3 <= 0.0 {
++        return None;
++    }
++    let blob = doc.images.get(&im.key)?;
++    let decoded = image::load_from_memory(&blob.bytes).ok()?;
++    let rgba = decoded.to_rgba8();
++    let pw = rgba.width();
++    let ph = rgba.height();
++    if pw == 0 || ph == 0 {
++        return None;
++    }
++    let raw = rgba.into_raw();
++
++    let clip_local_x0 = clip_bbox.x0 - offset.x;
++    let clip_local_y0 = clip_bbox.y0 - offset.y;
++    let clip_local_x1 = clip_bbox.x1 - offset.x;
++    let clip_local_y1 = clip_bbox.y1 - offset.y;
++
++    let img_x0 = tx;
++    let img_y0 = ty;
++    let img_x1 = tx + f64::from(pw) * a0;
++    let img_y1 = ty + f64::from(ph) * a3;
++
++    let ix0 = img_x0.max(clip_local_x0);
++    let iy0 = img_y0.max(clip_local_y0);
++    let ix1 = img_x1.min(clip_local_x1);
++    let iy1 = img_y1.min(clip_local_y1);
++    if ix1 <= ix0 + 1e-3 || iy1 <= iy0 + 1e-3 {
++        return Some(ObjectNode::new(ObjectId(node.id.0.max(1)), node.name.clone(), ObjectKind::Group { children: vec![] }, None, None));
++    }
++
++    let px0 = (((ix0 - tx) / a0).floor().max(0.0) as u32).min(pw);
++    let py0 = (((iy0 - ty) / a3).floor().max(0.0) as u32).min(ph);
++    let px1 = (((ix1 - tx) / a0).ceil().max(0.0) as u32).min(pw);
++    let py1 = (((iy1 - ty) / a3).ceil().max(0.0) as u32).min(ph);
++    let cw = px1.saturating_sub(px0);
++    let ch = py1.saturating_sub(py0);
++    if cw == 0 || ch == 0 {
++        return Some(ObjectNode::new(ObjectId(node.id.0.max(1)), node.name.clone(), ObjectKind::Group { children: vec![] }, None, None));
++    }
++
++    let mut cropped = Vec::with_capacity((cw as usize).saturating_mul(ch as usize).saturating_mul(4));
++    for y in py0..py1 {
++        let src_start = (y as usize).saturating_mul(pw as usize).saturating_add(px0 as usize).saturating_mul(4);
++        let src_end = src_start.saturating_add((cw as usize).saturating_mul(4));
++        if let Some(row_slice) = raw.get(src_start..src_end) {
++            cropped.extend_from_slice(row_slice);
++        }
++    }
++    let dpi_x = F64::new((72.0 / a0.max(1e-3)).clamp(1.0, 9600.0)).unwrap_or_else(|_| F64::new(72.0).unwrap_or(F64::ONE));
++    let dpi_y = F64::new((72.0 / a3.max(1e-3)).clamp(1.0, 9600.0)).unwrap_or_else(|_| F64::new(72.0).unwrap_or(F64::ONE));
++    let new_tx = tx + f64::from(px0) * a0;
++    let new_ty = ty + f64::from(py0) * a3;
++    let mut cnode = ObjectNode::new(
++        ObjectId(node.id.0.max(1)),
++        node.name.clone(),
++        ObjectKind::Bitmap { pixel_width: cw, pixel_height: ch, dpi_x, dpi_y, rgba_pixels: cropped },
++        None,
++        None,
++    );
++    cnode.transform = Affine2::translation(new_tx, new_ty).unwrap_or(Affine2::IDENTITY);
++    cnode.visible = node.visible;
++    cnode.locked = node.locked;
++    cnode.opacity = F64::new(f64::from((node.opacity * parent_opacity).clamp(0.0, 1.0))).unwrap_or(F64::ONE);
++    cnode.effects = convert_vc_effects_to_cdr(&node.appearance.effects, warnings);
++    Some(cnode)
++}
++
++#[allow(clippy::too_many_arguments)]
++fn clip_vc_subtree_to_cdr(
++    clip_pd: &PathData,
++    clip_rule: VcFillRule,
++    clip_bbox: VcRect,
++    is_rect_clip: bool,
++    child: &Arc<Node>,
++    parent_opacity: f32,
++    offset: Vec2,
++    doc: &VcDocument,
++    meta: Option<&CoralCraftDocData>,
++    warnings: &mut ExportWarningLedger,
++) -> Vec<ObjectNode> {
++    let expanded;
++    let node: &Node = if vectorcraft_doc::live::is_live(child) {
++        expanded = vectorcraft_doc::live::expand_deep(child, None);
++        &expanded
++    } else {
++        child
++    };
++
++    if let Some(cb) = node.geometric_bounds() {
++        if cb.x1 < clip_bbox.x0 - 0.5 || cb.x0 > clip_bbox.x1 + 0.5 || cb.y1 < clip_bbox.y0 - 0.5 || cb.y0 > clip_bbox.y1 + 0.5 {
++            return Vec::new();
++        }
++        if is_rect_clip
++            && cb.x0 >= clip_bbox.x0 - 0.1
++            && cb.y0 >= clip_bbox.y0 - 0.1
++            && cb.x1 <= clip_bbox.x1 + 0.1
++            && cb.y1 <= clip_bbox.y1 + 0.1
++        {
++            let mut obj = convert_vc_node_to_cdr_with_expected(node, offset, doc, meta, None, None, warnings).object;
++            if parent_opacity < 1.0 - 1e-6 {
++                obj.opacity = F64::new((obj.opacity.get() * f64::from(parent_opacity)).clamp(0.0, 1.0)).unwrap_or(F64::ONE);
++            }
++            return vec![obj];
++        }
++    }
++
++    let combined_opacity = (node.opacity.clamp(0.0, 1.0) * parent_opacity.clamp(0.0, 1.0)).clamp(0.0, 1.0);
++    match &node.kind {
++        NodeKind::Group { children, clip: false } => {
++            let mut out = Vec::new();
++            for ch in children {
++                out.extend(clip_vc_subtree_to_cdr(clip_pd, clip_rule, clip_bbox, is_rect_clip, ch, combined_opacity, offset, doc, meta, warnings));
++            }
++            if out.is_empty() {
++                Vec::new()
++            } else {
++                let mut grp = ObjectNode::new(ObjectId(node.id.0.max(1)), node.name.clone(), ObjectKind::Group { children: out }, None, None);
++                grp.visible = node.visible;
++                grp.locked = node.locked;
++                grp.opacity = F64::new(f64::from(combined_opacity)).unwrap_or(F64::ONE);
++                vec![grp]
++            }
++        }
++        NodeKind::Group { children, clip: true } => {
++            if let Some(inner_first) = children.first()
++                && let Some((inner_pd, inner_rule)) = node_clip_path_data(inner_first)
++            {
++                let intersected = try_boolean(clip_pd, clip_rule, &inner_pd, inner_rule, BoolOp::Intersect, DEFAULT_PRECISION);
++                let (next_pd, next_rule) = match intersected {
++                    Ok(pd) => (pd, VcFillRule::NonZero),
++                    Err(_) => (inner_pd, inner_rule),
++                };
++                let next_bp = next_pd.to_bezpath();
++                let next_bbox = VcShape::bounding_box(&next_bp);
++                let next_rect = is_axis_aligned_rect_bez(&next_bp, next_bbox);
++                let mut out = Vec::new();
++                for ch in children.iter().skip(1) {
++                    out.extend(clip_vc_subtree_to_cdr(&next_pd, next_rule, next_bbox, next_rect, ch, combined_opacity, offset, doc, meta, warnings));
++                }
++                if out.is_empty() {
++                    Vec::new()
++                } else {
++                    let mut grp = ObjectNode::new(ObjectId(node.id.0.max(1)), node.name.clone(), ObjectKind::Group { children: out }, None, None);
++                    grp.visible = node.visible;
++                    grp.locked = node.locked;
++                    grp.opacity = F64::new(f64::from(combined_opacity)).unwrap_or(F64::ONE);
++                    vec![grp]
++                }
++            } else {
++                Vec::new()
++            }
++        }
++        NodeKind::Image(im) => {
++            if is_rect_clip
++                && let Some(cropped) = crop_axis_aligned_image_to_cdr(im, clip_bbox, offset, node, parent_opacity, doc, warnings)
++            {
++                if matches!(&cropped.kind, ObjectKind::Group { children } if children.is_empty()) {
++                    return Vec::new();
++                }
++                return vec![cropped];
++            }
++            let mut obj = convert_vc_node_to_cdr_with_expected(node, offset, doc, meta, None, None, warnings).object;
++            if parent_opacity < 1.0 - 1e-6 {
++                obj.opacity = F64::new((obj.opacity.get() * f64::from(parent_opacity)).clamp(0.0, 1.0)).unwrap_or(F64::ONE);
++            }
++            vec![obj]
++        }
++        NodeKind::Text(_) => {
++            let mut obj = convert_vc_node_to_cdr_with_expected(node, offset, doc, meta, None, None, warnings).object;
++            if parent_opacity < 1.0 - 1e-6 {
++                obj.opacity = F64::new((obj.opacity.get() * f64::from(parent_opacity)).clamp(0.0, 1.0)).unwrap_or(F64::ONE);
++            }
++            vec![obj]
++        }
++        _ => {
++            let Some((child_pd, child_rule)) = node_clip_path_data(node) else {
++                let mut obj = convert_vc_node_to_cdr_with_expected(node, offset, doc, meta, None, None, warnings).object;
++                if parent_opacity < 1.0 - 1e-6 {
++                    obj.opacity = F64::new((obj.opacity.get() * f64::from(parent_opacity)).clamp(0.0, 1.0)).unwrap_or(F64::ONE);
++                }
++                return vec![obj];
++            };
++            let (fill, outline, _, layer_opacity) = convert_vc_appearance_to_cdr(&node.appearance, doc, warnings);
++            let eff_opacity = (f64::from(combined_opacity) * f64::from(layer_opacity)).clamp(0.0, 1.0);
++            let mut out = Vec::new();
++
++            let push_stroke = |out_vec: &mut Vec<ObjectNode>| {
++                if let Some(outl) = &outline {
++                    let cap = match outl.cap {
++                        CdrLineCap::Butt => PathOpsCap::Butt,
++                        CdrLineCap::Round => PathOpsCap::Round,
++                        CdrLineCap::Square => PathOpsCap::Square,
++                    };
++                    let join = match outl.join {
++                        CdrLineJoin::Miter => PathOpsJoin::Miter,
++                        CdrLineJoin::Round => PathOpsJoin::Round,
++                        CdrLineJoin::Bevel => PathOpsJoin::Bevel,
++                    };
++                    let width = if outl.is_hairline() { HAIRLINE_WIDTH_PT } else { outl.width_pt.get().max(HAIRLINE_WIDTH_PT) };
++                    let stroke_pd = outline_stroke(&child_pd, width, cap, join, outl.miter_limit.get().max(1.0));
++                    if let Ok(clipped_stroke) = try_boolean(clip_pd, clip_rule, &stroke_pd, VcFillRule::NonZero, BoolOp::Intersect, DEFAULT_PRECISION)
++                        && !clipped_stroke.subpaths.is_empty()
++                    {
++                        let mut so = ObjectNode::new(
++                            ObjectId(node.id.0.max(1)),
++                            node.name.clone(),
++                            ObjectKind::Path(map_vc_path_to_cdr(&clipped_stroke, VcFillRule::NonZero, offset)),
++                            Some(FillStyle::uniform(outl.color.clone())),
++                            None,
++                        );
++                        so.visible = node.visible;
++                        so.locked = node.locked;
++                        so.opacity = F64::new(eff_opacity).unwrap_or(F64::ONE);
++                        out_vec.push(so);
++                    }
++                }
++            };
++
++            let behind_fill = outline.as_ref().is_some_and(|o| o.behind_fill);
++            if behind_fill {
++                push_stroke(&mut out);
++            }
++            if let Some(fill_style) = fill {
++                match try_boolean(clip_pd, clip_rule, &child_pd, child_rule, BoolOp::Intersect, DEFAULT_PRECISION) {
++                    Ok(clipped_pd) => {
++                        if !clipped_pd.subpaths.is_empty() {
++                            let mut fo = ObjectNode::new(
++                                ObjectId(node.id.0.max(1)),
++                                node.name.clone(),
++                                ObjectKind::Path(map_vc_path_to_cdr(&clipped_pd, VcFillRule::NonZero, offset)),
++                                Some(fill_style),
++                                None,
++                            );
++                            fo.visible = node.visible;
++                            fo.locked = node.locked;
++                            fo.opacity = F64::new(eff_opacity).unwrap_or(F64::ONE);
++                            out.push(fo);
++                        }
++                    }
++                    Err(_) => {
++                        let mut obj = convert_vc_node_to_cdr_with_expected(node, offset, doc, meta, None, None, warnings).object;
++                        if parent_opacity < 1.0 - 1e-6 {
++                            obj.opacity = F64::new((obj.opacity.get() * f64::from(parent_opacity)).clamp(0.0, 1.0)).unwrap_or(F64::ONE);
++                        }
++                        out.push(obj);
++                        return out;
++                    }
++                }
++            }
++            if !behind_fill {
++                push_stroke(&mut out);
++            }
++            out
++        }
++    }
++}
++
++fn convert_vc_clip_group_to_cdr(
++    children: &[Arc<Node>],
++    group_opacity: f32,
++    offset: Vec2,
++    doc: &VcDocument,
++    meta: Option<&CoralCraftDocData>,
++    warnings: &mut ExportWarningLedger,
++) -> ObjectKind {
++    let Some(first) = children.first() else {
++        return ObjectKind::Group { children: Vec::new() };
++    };
++    let Some((clip_pd, clip_rule)) = node_clip_path_data(first) else {
++        let mut fallback = Vec::new();
++        for ch in children {
++            fallback.push(convert_vc_node_to_cdr_with_expected(ch, offset, doc, meta, None, None, warnings).object);
++        }
++        return ObjectKind::Group { children: fallback };
++    };
++    let clip_bp = clip_pd.to_bezpath();
++    let clip_bbox = VcShape::bounding_box(&clip_bp);
++    let is_rect_clip = is_axis_aligned_rect_bez(&clip_bp, clip_bbox);
++
++    let mut result = Vec::new();
++    let (frame_fill, frame_outline, _, _) = convert_vc_appearance_to_cdr(&first.appearance, doc, warnings);
++    if frame_fill.is_some() || frame_outline.is_some() {
++        result.push(convert_vc_node_to_cdr_with_expected(first, offset, doc, meta, None, None, warnings).object);
++    }
++    let grp_op = group_opacity.clamp(0.0, 1.0);
++    for child in children.iter().skip(1) {
++        result.extend(clip_vc_subtree_to_cdr(&clip_pd, clip_rule, clip_bbox, is_rect_clip, child, grp_op, offset, doc, meta, warnings));
++    }
++    ObjectKind::Group { children: result }
++}
++
+ fn convert_vc_appearance_to_cdr<'a>(
+     ap: &'a Appearance,
+     doc: &VcDocument,
+     warnings: &mut ExportWarningLedger,
+-) -> (Option<FillStyle>, Option<OutlineStyle>, Vec<&'a [Effect]>) {
++) -> (Option<FillStyle>, Option<OutlineStyle>, Vec<&'a [Effect]>, f32) {
+     let mut fill_paint = None;
++    let mut fill_opacity = None;
+     let mut stroke_paint = None;
++    let mut stroke_opacity = None;
+     let mut fill_effects = None;
+     let mut stroke_effects = None;
+     let mut first_fill_idx = None;
+@@ -3078,6 +3446,7 @@ fn convert_vc_appearance_to_cdr<'a>(
+                 warnings.blend_mode |= fl.blend != BlendMode::Normal;
+                 warnings.overprint_dropped |= fl.overprint;
+                 fill_paint = Some(&fl.paint);
++                fill_opacity = Some(fl.opacity.clamp(0.0, 1.0));
+                 fill_effects = Some(fl.effects.as_slice());
+             }
+             AppearanceItem::Stroke(sl) if sl.visible && !sl.paint.is_none() => {
+@@ -3085,6 +3454,7 @@ fn convert_vc_appearance_to_cdr<'a>(
+                 warnings.blend_mode |= sl.blend != BlendMode::Normal;
+                 warnings.overprint_dropped |= sl.overprint;
+                 stroke_paint = Some(sl);
++                stroke_opacity = Some(sl.opacity.clamp(0.0, 1.0));
+                 stroke_effects = Some(sl.effects.as_slice());
+             }
+             _ => {}
+@@ -3100,7 +3470,8 @@ fn convert_vc_appearance_to_cdr<'a>(
+     }
+ 
+     let item_effects = [fill_effects, stroke_effects].into_iter().flatten().collect();
+-    (fill, outline, item_effects)
++    let layer_opacity = fill_opacity.or(stroke_opacity).unwrap_or(1.0);
++    (fill, outline, item_effects, layer_opacity)
+ }
+ 
+ fn convert_vc_paint_to_fill(paint: &Paint, doc: &VcDocument, warnings: &mut ExportWarningLedger) -> Option<FillStyle> {
+@@ -3921,4 +4292,82 @@ mod tests {
+         let exported = export_document(&vdoc).unwrap();
+         assert_eq!(exported, cdr_doc);
+     }
++
++    #[test]
++    fn pdf_clip_group_uses_boolean_intersection_preserves_fill_opacity_and_image_affine() {
++        let mut vdoc = VcDocument::new(595.0, 842.0);
++        let mut clip_frame = Node::new(
++            NodeId(10),
++            NodeKind::Path {
++                path: shapes::rectangle(VcRect::new(50.0, 50.0, 200.0, 200.0)),
++                rule: VcFillRule::NonZero,
++                live: None,
++                clipping: true,
++                guide: false,
++            },
++        );
++        clip_frame.name = Some("<Clipping Path>".to_owned());
++
++        let mut crossing_fill = FillLayer::new(Paint::solid(VcColor::rgb8(30, 140, 220)));
++        crossing_fill.opacity = 0.6;
++        let crossing_rect = Node::new(
++            NodeId(11),
++            NodeKind::Path {
++                path: shapes::rectangle(VcRect::new(0.0, 100.0, 300.0, 150.0)),
++                rule: VcFillRule::NonZero,
++                live: None,
++                clipping: false,
++                guide: false,
++            },
++        );
++        let mut crossing_node = crossing_rect;
++        crossing_node.appearance = Appearance { items: vec![AppearanceItem::Fill(crossing_fill)], effects: vec![], contents_index: None }.into();
++
++        let outside_rect = Node::path(
++            NodeId(12),
++            shapes::rectangle(VcRect::new(400.0, 400.0, 500.0, 500.0)),
++            Appearance::basic(Paint::solid(VcColor::rgb8(255, 0, 0)), Paint::None, 0.0),
++        );
++
++        let clip_grp = Node::new(
++            NodeId(13),
++            NodeKind::Group { children: vec![Arc::new(clip_frame), Arc::new(crossing_node), Arc::new(outside_rect)], clip: true },
++        );
++
++        let img_blob = ImageBlob::new("image/png", vec![
++            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
++            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
++            0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0,
++            0x1f, 0x00, 0x05, 0x00, 0x01, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
++            0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
++        ]);
++        let key = img_blob.content_key();
++        vdoc.images.insert(key.clone(), img_blob);
++        let rot_xf = Affine::translate((220.0, 300.0)) * Affine::rotate(std::f64::consts::FRAC_PI_6) * Affine::scale_non_uniform(10.0, 10.0);
++        let rot_img = Node::new(
++            NodeId(14),
++            NodeKind::Image(Box::new(ImageObject { key, width: 1, height: 1, xf: rot_xf, link: None, placement: Default::default(), pixels: None })),
++        );
++
++        let mut layer = Node::layer(NodeId(1), "Page 1", LayerColor::Preset(0));
++        if let NodeKind::Layer { children, .. } = &mut layer.kind {
++            *children = vec![Arc::new(clip_grp), Arc::new(rot_img)];
++        }
++        vdoc.layers = vec![Arc::new(layer)];
++
++        let (cdr_doc, _) = export_document_with_warnings(&vdoc).expect("export");
++        let objs = &cdr_doc.pages[0].layers[0].objects;
++        assert_eq!(objs.len(), 2);
++        let ObjectKind::Group { children } = &objs[0].kind else { panic!("expected Group for boolean-resolved clip group") };
++        assert!(objs[0].powerclip_children.is_empty(), "invisible PDF clip group must not emit PowerClip");
++        assert_eq!(children.len(), 1, "outside rect should be culled and crossing rect clipped cleanly");
++        assert!((children[0].opacity.get() - 0.6).abs() < 1e-4, "expected FillLayer opacity 0.6 preserved");
++        if let ObjectKind::Path(p) = &children[0].kind {
++            let b = p.bounds().unwrap();
++            assert!((b.x0.get() - 50.0).abs() < 1e-2 && (b.x1.get() - 200.0).abs() < 1e-2, "clipped x bounds: {:?}", b);
++        } else {
++            panic!("expected clipped Path");
++        }
++        assert!(objs[1].transform.b.get().abs() > 0.1, "expected rotated bitmap affine matrix preserved");
++    }
+ }

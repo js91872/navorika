@@ -12,9 +12,38 @@ export interface CorelCapabilities {
   nativeCdrReason: string;
 }
 
+export interface CoralCraftWorkerHealth {
+  ok: boolean;
+  provider: string;
+  upstreamCommit: string;
+  patchSeries: string;
+  cdrVersion: string;
+  textMode: string;
+  alphaBitmapPolicy: string;
+  binarySha256: string | null;
+  binaryExecutable: boolean;
+  uid: number;
+  euid: number;
+  nonRoot: boolean;
+  noNewPrivs: boolean;
+  capEffZero: boolean;
+  memoryLimitBytes: number | null;
+  memoryLimitValid: boolean;
+  pidsLimit: number | null;
+  pidsLimitValid: boolean;
+  readOnlyRoot: boolean;
+  containerIsolated: boolean;
+  activeJobs?: number;
+  queuedJobs?: number;
+}
+
 export interface CdrWriterProvider {
   available(): Promise<boolean>;
-  convert(inputPath: string, options: Record<string, unknown>): Promise<{ path: string; version?: string }>;
+  getHealth?(): Promise<CoralCraftWorkerHealth | null>;
+  convert(
+    inputPath: string,
+    options: Record<string, unknown>,
+  ): Promise<{ path: string; version?: string; warnings?: string[] }>;
 }
 
 export type ServerConversionKind =

@@ -1,8 +1,8 @@
-import { copyFile, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, lstat, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { corelBinaryCandidates, firstAvailable, getCorelCapabilities } from './capabilities';
-import { runProcess } from './process';
+import { runProcess, runProcessCapture } from './process';
 import { CorelConversionError, safeOutputStem, sanitizeSvg } from './validation';
 import type { CorelInputFormat, CorelOutputFormat, ServerConversionKind } from './types';
 import { CORELDRAW_MAX_PDF_PAGES } from './formats';
@@ -38,9 +38,85 @@ async function postscriptToPdf(input: string, directory: string) {
   return output;
 }
 
-async function assertSafePdf(path: string) {
+async function isSymlink(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+async function assertSafePdf(path: string, directory: string) {
+  const pdfinfo = await firstAvailable(['/usr/bin/pdfinfo']);
+  if (pdfinfo) {
+    const bwrap = await firstAvailable(['/usr/bin/bwrap']);
+    const prlimit = await firstAvailable(['/usr/bin/prlimit']);
+    let stdout = '';
+    try {
+      if (bwrap && prlimit && (process.getuid?.() ?? -1) > 0) {
+        const jobDir = resolve(directory);
+        const args: string[] = [
+          '--unshare-net', '--unshare-ipc', '--unshare-pid', '--unshare-uts',
+          '--cap-drop', 'ALL', '--die-with-parent', '--new-session',
+          '--ro-bind', '/usr', '/usr',
+          (await isSymlink('/bin')) ? '--symlink' : '--ro-bind', (await isSymlink('/bin')) ? 'usr/bin' : '/bin', '/bin',
+          (await isSymlink('/lib')) ? '--symlink' : '--ro-bind', (await isSymlink('/lib')) ? 'usr/lib' : '/lib', '/lib',
+          ...((await isSymlink('/lib64')) ? ['--symlink', 'usr/lib64', '/lib64'] : ['--ro-bind-try', '/lib64', '/lib64']),
+          '--ro-bind-try', '/etc/fonts', '/etc/fonts',
+          '--ro-bind-try', '/etc/ld.so.cache', '/etc/ld.so.cache',
+          '--tmpfs', '/tmp', '--proc', '/proc', '--dev', '/dev',
+          '--bind', jobDir, jobDir, '--chdir', jobDir, '--clearenv',
+          '--', prlimit, '--as=536870912', '--cpu=10', '--nproc=16', '--', pdfinfo, resolve(path),
+        ];
+        stdout = (await runProcessCapture(bwrap, args, jobDir, 10_000)).stdout;
+      } else {
+        stdout = (await runProcessCapture(pdfinfo, [resolve(path)], dirname(resolve(path)), 10_000)).stdout;
+      }
+    } catch (error) {
+      if (error instanceof CorelConversionError && /password|encrypt/i.test(error.message)) {
+        throw new CorelConversionError('Encrypted PDFs are not supported.');
+      }
+      throw new CorelConversionError('The PDF is malformed, encrypted, or unsupported.');
+    }
+    if (/^Encrypted:\s*yes/im.test(stdout)) {
+      throw new CorelConversionError('Encrypted PDFs are not supported.');
+    }
+    const pagesMatch = stdout.match(/^Pages:\s*(\d+)/m);
+    const pages = pagesMatch ? Number(pagesMatch[1]) : 0;
+    if (!Number.isFinite(pages) || pages <= 0) {
+      throw new CorelConversionError('The PDF is malformed, encrypted, or unsupported.');
+    }
+    if (pages > CORELDRAW_MAX_PDF_PAGES) {
+      throw new CorelConversionError(`PDF output exceeds the ${CORELDRAW_MAX_PDF_PAGES}-page limit.`);
+    }
+    for (const line of stdout.matchAll(/^Page(?:\s+\d+)?\s+size:\s*([\d.]+)\s*x\s*([\d.]+)\s*pts/gm)) {
+      const w = Number(line[1]);
+      const h = Number(line[2]);
+      if (w > 20_000 || h > 20_000) {
+        throw new CorelConversionError('A PDF page exceeds the safe dimension limit.');
+      }
+    }
+    return;
+  }
+
+  // Fallback for minimal test runners without Poppler installed.
   const { PDFDocument } = await import('pdf-lib');
-  try { const document = await PDFDocument.load(await readFile(path), { updateMetadata: false }); if (document.isEncrypted) throw new CorelConversionError('Encrypted PDFs are not supported.'); if (document.getPageCount() > CORELDRAW_MAX_PDF_PAGES) throw new CorelConversionError(`PDF output exceeds the ${CORELDRAW_MAX_PDF_PAGES}-page limit.`); for (const page of document.getPages()) { const { width, height } = page.getSize(); if (width > 20_000 || height > 20_000) throw new CorelConversionError('A PDF page exceeds the safe dimension limit.'); } } catch (error) { if (error instanceof CorelConversionError) throw error; throw new CorelConversionError('The PDF is malformed, encrypted, or unsupported.'); }
+  try {
+    const document = await PDFDocument.load(await readFile(path), { updateMetadata: false });
+    if (document.isEncrypted) throw new CorelConversionError('Encrypted PDFs are not supported.');
+    if (document.getPageCount() > CORELDRAW_MAX_PDF_PAGES) {
+      throw new CorelConversionError(`PDF output exceeds the ${CORELDRAW_MAX_PDF_PAGES}-page limit.`);
+    }
+    for (const page of document.getPages()) {
+      const { width, height } = page.getSize();
+      if (width > 20_000 || height > 20_000) {
+        throw new CorelConversionError('A PDF page exceeds the safe dimension limit.');
+      }
+    }
+  } catch (error) {
+    if (error instanceof CorelConversionError) throw error;
+    throw new CorelConversionError('The PDF is malformed, encrypted, or unsupported.');
+  }
 }
 
 export async function convertCorelFile(options: { kind: ServerConversionKind; inputPath: string; inputFormat: CorelInputFormat; output: CorelOutputFormat; originalName: string; directory: string; quality?: number; resolution?: number }) {
@@ -52,7 +128,7 @@ export async function convertCorelFile(options: { kind: ServerConversionKind; in
   else if (inputFormat === 'cdr') { if (!capabilities.cdrRead) throw new CorelConversionError('This server does not currently have a verified CDR-reading backend.', 503); source = await officeToPdf(inputPath, directory); }
   else if (inputFormat === 'ai' || inputFormat === 'eps') source = await postscriptToPdf(inputPath, directory);
   else if (inputFormat === 'pdf') source = inputPath;
-  if (!(inputFormat === 'svg' && output === 'svg')) await assertSafePdf(source);
+  if (!(inputFormat === 'svg' && output === 'svg')) await assertSafePdf(source, directory);
   const finalPath = inputFormat === 'svg' && output === 'svg' ? source : await pdfToOutput(source, output, directory, options.quality ?? 90, options.resolution ?? 150);
   const stablePath = join(directory, `${safeOutputStem(originalName)}-coreldraw-ready.${output}`);
   if (finalPath !== stablePath) await copyFile(finalPath, stablePath);
