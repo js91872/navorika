@@ -36,7 +36,7 @@ from typing import Any
 
 CORALCRAFT_PROVIDER = "coralcraft"
 UPSTREAM_COMMIT = "b1a563bd09221c15c3491015f0e414a1d9ce9adb"
-PATCH_SERIES = "phase2-0001-0003"
+PATCH_SERIES = "phase3-0001-0004"
 DEFAULT_CDR_VERSION = "cdr7"
 MAX_HEADER_BYTES = 32 * 1024
 MAX_PDF_BYTES = 15 * 1024 * 1024
@@ -407,9 +407,9 @@ async def run_coralcraft_batch(
         if "cdr_curve_points" in err_text:
             raise WorkerHttpError(
                 422,
-                "This PDF contains vector outlines that exceed the CDR7 curve complexity limit. "
-                "Native CDR conversion cannot preserve them safely yet. "
-                "Try CorelDRAW-ready PDF or SVG instead.",
+                "This PDF contains a shape that is too complex for native CDR7. "
+                "Splitting the shape could change the artwork. "
+                "Choose CorelDRAW-ready PDF or SVG.",
             )
         raise WorkerHttpError(422, f"CoralCraft rejected or could not convert the PDF safely. {err_text}".strip())
 

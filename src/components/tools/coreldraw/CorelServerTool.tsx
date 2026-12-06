@@ -321,11 +321,11 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
 
       {output === 'cdr' && showNativeCdr && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <p className="font-bold">Native CDR v7 limitations and curve fidelity</p>
+          <p className="font-bold">Native CorelDRAW 7 output</p>
           <p className="mt-1">
             {capabilities?.experimentalCdrNote ||
               'Text is converted to editable vector curves (outlines), not live re-typeable text. Up to 50 pages / 15 MB are supported.'}{' '}
-            Transparent PNG/raster alpha masks are rejected or flagged rather than producing black boxes; use CorelDRAW-ready PDF or SVG if rejected.
+            If a complex shape or a transparent image prevents conversion, choose CorelDRAW-ready PDF or SVG.
           </p>
         </div>
       )}

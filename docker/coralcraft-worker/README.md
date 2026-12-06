@@ -1,6 +1,6 @@
 # CoralCraft Isolated Worker Service Container
 
-Pinned source: `https://github.com/yupoet/coralcraft` @ `b1a563bd09221c15c3491015f0e414a1d9ce9adb` (`MIT OR Apache-2.0`), built with patches `0001`–`0003` from [patches/coralcraft/](../../patches/coralcraft/README.md).
+Pinned source: `https://github.com/yupoet/coralcraft` @ `b1a563bd09221c15c3491015f0e414a1d9ce9adb` (`MIT OR Apache-2.0`), built with patches `0001`–`0004` from [patches/coralcraft/](../../patches/coralcraft/README.md).
 
 ## Architecture Overview
 
@@ -17,9 +17,9 @@ Navorika's production Debian 12 VPS runs `/var/www/navorika` under root-owned PM
 Built automatically by [.github/workflows/coralcraft-worker-image.yml](../../.github/workflows/coralcraft-worker-image.yml) or an off-box CI builder:
 
 ```bash
-docker build -f docker/coralcraft-worker/Dockerfile -t navorika/coralcraft-worker:b1a563b-p2 .
-docker save navorika/coralcraft-worker:b1a563b-p2 | gzip -c > navorika-coralcraft-worker-b1a563b-p2.tar.gz
-sha256sum navorika-coralcraft-worker-b1a563b-p2.tar.gz > navorika-coralcraft-worker-b1a563b-p2.tar.gz.sha256
+docker build -f docker/coralcraft-worker/Dockerfile -t navorika/coralcraft-worker:b1a563b-p3 .
+docker save navorika/coralcraft-worker:b1a563b-p3 | gzip -c > navorika-coralcraft-worker-b1a563b-p3.tar.gz
+sha256sum navorika-coralcraft-worker-b1a563b-p3.tar.gz > navorika-coralcraft-worker-b1a563b-p3.tar.gz.sha256
 ```
 
 Run worker unit/protocol tests locally:

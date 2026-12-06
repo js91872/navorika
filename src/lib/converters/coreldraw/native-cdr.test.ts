@@ -41,7 +41,7 @@ function makeHealthyTelemetry(overrides: Partial<CoralCraftWorkerHealth> = {}): 
     ok: true,
     provider: 'coralcraft',
     upstreamCommit: 'b1a563bd09221c15c3491015f0e414a1d9ce9adb',
-    patchSeries: 'phase2-0001-0003',
+    patchSeries: 'phase3-0001-0004',
     cdrVersion: 'cdr7',
     textMode: 'outlines',
     alphaBitmapPolicy: 'reject',

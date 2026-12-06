@@ -36,11 +36,13 @@ jobs:
         run: |
           docker build \
             -f docker/coralcraft-worker/Dockerfile \
-            -t navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }} \
+            -t navorika-coralcraft-worker:b1a563b-p3-${{ github.sha }} \
             .
-          docker save navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }} | gzip -c > /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz
+          docker save navorika-coralcraft-worker:b1a563b-p3-${{ github.sha }} | gzip -c > /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz
           sha256sum /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz > /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz.sha256
-          docker run --rm --entrypoint cat navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }} /usr/share/doc/coralcraft-cli/coralcraft-cli.sha256 > /tmp/coralcraft-cli.sha256
+          docker run --rm --entrypoint cat navorika-coralcraft-worker:b1a563b-p3-${{ github.sha }} /usr/share/doc/coralcraft-cli/coralcraft-cli.sha256 > /tmp/coralcraft-cli.sha256
+          docker run --rm --entrypoint sha256sum navorika-coralcraft-worker:b1a563b-p3-${{ github.sha }} /usr/local/bin/coralcraft-cli > /tmp/coralcraft-cli-installed.sha256
+          test "$(cut -d ' ' -f 1 /tmp/coralcraft-cli.sha256)" = "$(cut -d ' ' -f 1 /tmp/coralcraft-cli-installed.sha256)"
           cat /tmp/coralcraft-cli.sha256
 
       - name: Verify live hardened container (non-root UID 65532, ro rootfs, cgroups, Unix socket)
@@ -64,7 +66,7 @@ jobs:
             -v /tmp/cc-sock:/run/worker:rw \
             -v /tmp/cc-worker.token:/run/secrets/coralcraft_worker_token:ro \
             -e NAVORIKA_CORALCRAFT_WORKER_TOKEN_FILE=/run/secrets/coralcraft_worker_token \
-            navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }})
+            navorika-coralcraft-worker:b1a563b-p3-${{ github.sha }})
           cleanup() {
             docker logs "$CID" || true
             docker rm -f "$CID" >/dev/null 2>&1 || true
