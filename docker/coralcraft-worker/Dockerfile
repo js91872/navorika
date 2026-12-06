@@ -24,7 +24,7 @@ RUN git init coralcraft \
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates fonts-dejavu-core fonts-liberation python3-minimal \
+    ca-certificates fonts-dejavu-core fonts-liberation python3 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 65532 coralworker \
  && useradd --system --uid 65532 --gid 65532 --home-dir /nonexistent --shell /usr/sbin/nologin coralworker

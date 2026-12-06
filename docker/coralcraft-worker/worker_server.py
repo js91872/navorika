@@ -134,7 +134,7 @@ def _parse_proc_status(status_text: str) -> tuple[bool, bool]:
 
 
 def _read_cgroup_relpaths(proc_cgroup_path: Path) -> list[str]:
-    paths: list[str] = [""]
+    paths: list[str] = []
     try:
         for line in proc_cgroup_path.read_text("utf-8").splitlines():
             parts = line.split(":", 2)
@@ -144,24 +144,27 @@ def _read_cgroup_relpaths(proc_cgroup_path: Path) -> list[str]:
                     paths.append(rel)
     except OSError:
         pass
+    paths.append("")
     return paths
 
 
 def _read_cgroup_int(candidates: list[Path]) -> int | None:
+    limits: list[int] = []
     for p in candidates:
         try:
             raw = p.read_text("utf-8").strip()
         except OSError:
             continue
         if not raw or raw == "max":
-            return None
+            continue
         try:
             value = int(raw)
         except ValueError:
             continue
-        if value > 0:
-            return value
-    return None
+        # Ignore kernel/cgroup-v1 "unlimited" huge sentinel (~8 EiB)
+        if 0 < value < (1 << 50):
+            limits.append(value)
+    return min(limits) if limits else None
 
 
 def inspect_isolation_posture(
