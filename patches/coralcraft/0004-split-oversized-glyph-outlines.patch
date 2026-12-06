@@ -1,3 +1,52 @@
+diff --git a/crates/cdr/src/parse.rs b/crates/cdr/src/parse.rs
+index 535619545..a0238d4f2 100644
+--- a/crates/cdr/src/parse.rs
++++ b/crates/cdr/src/parse.rs
+@@ -2677,8 +2677,11 @@ fn decode_cdr_color_v500(slice: &[u8], endian: Endian, warnings: &mut Vec<String
+         }
+         // Grayscale (`0x08` or `0x09`)
+         8 | 9 => {
+-            let k =
+-                if slice.get(2..4) == Some(b"CF") { f64::from(read_u16(endian, slice, 4).unwrap_or(0)) / 10000.0 } else { f64::from(col0) / 255.0 };
++            let k = if slice.get(2..4) == Some(b"CF") {
++                f64::from(read_u16(endian, slice, 4).unwrap_or(0)) / 10000.0
++            } else {
++                1.0 - f64::from(col0) / 255.0
++            };
+             Color::gray(k.clamp(0.0, 1.0)).ok()
+         }
+         // Registration (`0x14 = 20`)
+@@ -4064,7 +4067,8 @@ fn encode_cdr_color_v500(c: &Color) -> [u8; 12] {
+             out[0..2].copy_from_slice(&9u16.to_le_bytes());
+             out[2..4].copy_from_slice(b"CF");
+             out[4..6].copy_from_slice(&((k.get() * 10000.0).round().clamp(0.0, 10000.0) as u16).to_le_bytes());
+-            out[8] = (k.get() * 255.0).round().clamp(0.0, 255.0) as u8;
++            // CorelDRAW stores lightness; our Gray model stores ink coverage.
++            out[8] = ((1.0 - k.get()) * 255.0).round().clamp(0.0, 255.0) as u8;
+         }
+         Color::Registration => {
+             out[0..2].copy_from_slice(&20u16.to_le_bytes());
+@@ -6140,6 +6144,20 @@ mod budget_tests {
+         assert!(decode_bmp_or_cdib_chunk(&dib, Endian::Little).is_none());
+     }
+ 
++    #[test]
++    fn cdr_gray_uses_standard_lightness_and_preserves_private_ink_coverage() {
++        for (ink, light) in [(0.0, 255), (0.25, 191), (1.0, 0)] {
++            let original = Color::gray(ink).unwrap();
++            let mut packed = encode_cdr_color_v500(&original);
++            assert_eq!(packed[8], light);
++            assert_eq!(decode_cdr_color_v500(&packed, Endian::Little, &mut Vec::new()), Some(original));
++            packed[2..8].fill(0);
++            let decoded = decode_cdr_color_v500(&packed, Endian::Little, &mut Vec::new()).unwrap();
++            let Color::Gray { k } = decoded else { panic!("expected grayscale") };
++            assert!((k.get() - ink).abs() <= 0.5 / 255.0);
++        }
++    }
++
+     #[test]
+     fn txtd_malformed_or_unknown_encodings_warn_and_keep_the_raw_chunk() {
+         for payload in [&[0x7f, b'A'][..], &[1, b'c', 0xff][..], &[2, 0x41][..]] {
 diff --git a/crates/pdf/src/import/builder.rs b/crates/pdf/src/import/builder.rs
 index 86a4a89a3..31ff3040a 100644
 --- a/crates/pdf/src/import/builder.rs

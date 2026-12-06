@@ -21,6 +21,7 @@ RUN git init coralcraft \
  && git apply /patches/0004-split-oversized-glyph-outlines.patch \
  && cargo build --release --locked -p coralcraft-cli \
  && cargo test --release --locked -p vectorcraft-pdf curve_split_tests \
+ && cargo test --release --locked -p coralcraft-cdr cdr_gray_uses_standard_lightness \
  && python3 /tests/test_curve_conversion.py target/release/coralcraft-cli \
  && strip target/release/coralcraft-cli \
  && sha256sum target/release/coralcraft-cli > /build/coralcraft-cli.sha256

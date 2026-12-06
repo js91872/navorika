@@ -23,6 +23,7 @@
 
 4. [`0004-split-oversized-glyph-outlines.patch`](./0004-split-oversized-glyph-outlines.patch)
    - Counts encoded points while the PDF importer appends complete glyphs. Oversized solid-fill runs are divided only along gaps between disjoint glyph bounds, keeping counters and overlapping glyphs together.
+   - Writes standard grayscale lightness while retaining CoralCraft ink coverage metadata. The supplied PDF uses grayscale for its white background and dark text.
    - Preserves the CDR7 point limit. Runs without a safe split and oversized ordinary vector paths reach the existing explicit encoder rejection.
 
 ## Applying & Verifying
