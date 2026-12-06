@@ -1,4 +1,4 @@
-# CoralCraft Phase 2 Patch Series
+# CoralCraft Patch Series
 
 - **Upstream repository:** `https://github.com/yupoet/coralcraft`
 - **Pinned upstream commit:** `b1a563bd09221c15c3491015f0e414a1d9ce9adb`
@@ -21,6 +21,11 @@
    - **Transparent raster alpha-mask detection (`crates/corel-import/src/lib.rs`):** Detects embedded raster bitmaps with `alpha < 255` (`bitmap_alpha_mask`) in both `NodeKind::Image` and `crop_axis_aligned_image_to_cdr`, emitting `BITMAP_ALPHA_MASK_WARNING` in `ExportWarningLedger` so callers can warn or reject rather than silently emitting CDR files that render opaque black regions in viewers without `RI` alpha-mask support.
    - **Regression tests (`crates/corel-import/src/lib.rs`):** Adds `bitmap_with_alpha_channel_emits_explicit_warning`.
 
+4. [`0004-split-oversized-glyph-outlines.patch`](./0004-split-oversized-glyph-outlines.patch)
+   - Counts encoded points while the PDF importer appends complete glyphs. Oversized solid-fill runs are divided only along gaps between disjoint glyph bounds, keeping counters and overlapping glyphs together.
+   - Writes standard grayscale lightness while retaining CoralCraft ink coverage metadata. The supplied PDF uses grayscale for its white background and dark text.
+   - Preserves the CDR7 point limit. Runs without a safe split and oversized ordinary vector paths reach the existing explicit encoder rejection.
+
 ## Applying & Verifying
 
 ```bash
@@ -30,6 +35,8 @@ git checkout b1a563bd09221c15c3491015f0e414a1d9ce9adb
 git apply /path/to/navorika/patches/coralcraft/0001-cdr-zorder-rimage-bmp-and-opacity.patch
 git apply /path/to/navorika/patches/coralcraft/0002-corel-import-clip-booleans-opacity-and-bitmap-affine.patch
 git apply /path/to/navorika/patches/coralcraft/0003-corel-import-detect-bitmap-alpha-mask.patch
+git apply /path/to/navorika/patches/coralcraft/0004-split-oversized-glyph-outlines.patch
+cargo test -p vectorcraft-pdf curve_split_tests
 cargo test -p coralcraft-cdr -p corel-import
 cargo build --release --locked -p coralcraft-cli
 ```

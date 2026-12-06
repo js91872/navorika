@@ -36,7 +36,7 @@ from typing import Any
 
 CORALCRAFT_PROVIDER = "coralcraft"
 UPSTREAM_COMMIT = "b1a563bd09221c15c3491015f0e414a1d9ce9adb"
-PATCH_SERIES = "phase2-0001-0003"
+PATCH_SERIES = "phase3-0001-0004"
 DEFAULT_CDR_VERSION = "cdr7"
 MAX_HEADER_BYTES = 32 * 1024
 MAX_PDF_BYTES = 15 * 1024 * 1024
@@ -404,6 +404,13 @@ async def run_coralcraft_batch(
 
     if proc.returncode != 0:
         err_text = sanitize_error_text(stderr_bytes.decode("utf-8", errors="replace"), job_dir, secret)
+        if "cdr_curve_points" in err_text:
+            raise WorkerHttpError(
+                422,
+                "This PDF contains a shape that is too complex for native CDR7. "
+                "Splitting the shape could change the artwork. "
+                "Choose CorelDRAW-ready PDF or SVG.",
+            )
         raise WorkerHttpError(422, f"CoralCraft rejected or could not convert the PDF safely. {err_text}".strip())
 
     parsed_steps: list[dict[str, Any]] = []
@@ -504,6 +511,13 @@ async def execute_pdf_to_cdr_job(
                 for w in res["warnings"]:
                     if isinstance(w, str) and w.strip() and w.strip() not in warnings:
                         warnings.append(w.strip())
+
+        if any("the rest were left out" in warning for warning in warnings):
+            raise WorkerHttpError(
+                422,
+                "This PDF has more artwork than native CDR conversion can preserve. "
+                "Choose CorelDRAW-ready PDF or SVG.",
+            )
 
         has_alpha_mask = any(re.search(r"alpha transparency mask", w, re.IGNORECASE) for w in warnings)
         if has_alpha_mask and alpha_policy == "reject":

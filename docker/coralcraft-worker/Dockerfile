@@ -4,11 +4,12 @@
 FROM rust:1.95.0-slim-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git ca-certificates pkg-config \
+    git ca-certificates pkg-config python3 fonts-liberation \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
 COPY patches/coralcraft /patches
+COPY docker/coralcraft-worker/test_curve_conversion.py /tests/
 RUN git init coralcraft \
  && cd coralcraft \
  && git remote add origin https://github.com/yupoet/coralcraft.git \
@@ -17,7 +18,11 @@ RUN git init coralcraft \
  && git apply /patches/0001-cdr-zorder-rimage-bmp-and-opacity.patch \
  && git apply /patches/0002-corel-import-clip-booleans-opacity-and-bitmap-affine.patch \
  && git apply /patches/0003-corel-import-detect-bitmap-alpha-mask.patch \
+ && git apply /patches/0004-split-oversized-glyph-outlines.patch \
  && cargo build --release --locked -p coralcraft-cli \
+ && cargo test --release --locked -p vectorcraft-pdf curve_split_tests \
+ && cargo test --release --locked -p coralcraft-cdr cdr_gray_uses_standard_lightness \
+ && python3 /tests/test_curve_conversion.py target/release/coralcraft-cli \
  && strip target/release/coralcraft-cli \
  && sha256sum target/release/coralcraft-cli > /build/coralcraft-cli.sha256
 

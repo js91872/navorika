@@ -1,0 +1,284 @@
+diff --git a/crates/cdr/src/parse.rs b/crates/cdr/src/parse.rs
+index 535619545..a0238d4f2 100644
+--- a/crates/cdr/src/parse.rs
++++ b/crates/cdr/src/parse.rs
+@@ -2677,8 +2677,11 @@ fn decode_cdr_color_v500(slice: &[u8], endian: Endian, warnings: &mut Vec<String
+         }
+         // Grayscale (`0x08` or `0x09`)
+         8 | 9 => {
+-            let k =
+-                if slice.get(2..4) == Some(b"CF") { f64::from(read_u16(endian, slice, 4).unwrap_or(0)) / 10000.0 } else { f64::from(col0) / 255.0 };
++            let k = if slice.get(2..4) == Some(b"CF") {
++                f64::from(read_u16(endian, slice, 4).unwrap_or(0)) / 10000.0
++            } else {
++                1.0 - f64::from(col0) / 255.0
++            };
+             Color::gray(k.clamp(0.0, 1.0)).ok()
+         }
+         // Registration (`0x14 = 20`)
+@@ -4064,7 +4067,8 @@ fn encode_cdr_color_v500(c: &Color) -> [u8; 12] {
+             out[0..2].copy_from_slice(&9u16.to_le_bytes());
+             out[2..4].copy_from_slice(b"CF");
+             out[4..6].copy_from_slice(&((k.get() * 10000.0).round().clamp(0.0, 10000.0) as u16).to_le_bytes());
+-            out[8] = (k.get() * 255.0).round().clamp(0.0, 255.0) as u8;
++            // CorelDRAW stores lightness; our Gray model stores ink coverage.
++            out[8] = ((1.0 - k.get()) * 255.0).round().clamp(0.0, 255.0) as u8;
+         }
+         Color::Registration => {
+             out[0..2].copy_from_slice(&20u16.to_le_bytes());
+@@ -6140,6 +6144,20 @@ mod budget_tests {
+         assert!(decode_bmp_or_cdib_chunk(&dib, Endian::Little).is_none());
+     }
+ 
++    #[test]
++    fn cdr_gray_uses_standard_lightness_and_preserves_private_ink_coverage() {
++        for (ink, light) in [(0.0, 255), (0.25, 191), (1.0, 0)] {
++            let original = Color::gray(ink).unwrap();
++            let mut packed = encode_cdr_color_v500(&original);
++            assert_eq!(packed[8], light);
++            assert_eq!(decode_cdr_color_v500(&packed, Endian::Little, &mut Vec::new()), Some(original));
++            packed[2..8].fill(0);
++            let decoded = decode_cdr_color_v500(&packed, Endian::Little, &mut Vec::new()).unwrap();
++            let Color::Gray { k } = decoded else { panic!("expected grayscale") };
++            assert!((k.get() - ink).abs() <= 0.5 / 255.0);
++        }
++    }
++
+     #[test]
+     fn txtd_malformed_or_unknown_encodings_warn_and_keep_the_raw_chunk() {
+         for payload in [&[0x7f, b'A'][..], &[1, b'c', 0xff][..], &[2, 0x41][..]] {
+diff --git a/crates/pdf/src/import/builder.rs b/crates/pdf/src/import/builder.rs
+index 86a4a89a3..31ff3040a 100644
+--- a/crates/pdf/src/import/builder.rs
++++ b/crates/pdf/src/import/builder.rs
+@@ -355,20 +355,21 @@ impl<'p> Builder<'p> {
+         let mut ap = Appearance::default();
+         match &run.stroke {
+             None => {
+-                let mut f = FillLayer::new(run.paint);
++                let mut f = FillLayer::new(run.paint.clone());
+                 (f.opacity, f.overprint) = (run.opacity, run.overprint);
+                 ap.items.push(AppearanceItem::Fill(f));
+             }
+             Some(p) => {
+-                let mut st = stroke_layer(run.paint, run.opacity, p, run.scale);
++                let mut st = stroke_layer(run.paint.clone(), run.opacity, p, run.scale);
+                 st.overprint = run.overprint;
+                 ap.items.push(AppearanceItem::Stroke(st));
+             }
+         }
+-        let id = self.id();
+-        let mut n = Node::path(id, PathData::from_bezpath(&run.path), ap);
+-        n.name = Some(TEXT_OUTLINES.into());
+-        self.push_node(n);
++        for path in run.into_curve_paths() {
++            let mut n = Node::path(self.id(), PathData::from_bezpath(&path), ap.clone());
++            n.name = Some(TEXT_OUTLINES.into());
++            self.push_node(n);
++        }
+     }
+ 
+     pub(super) fn flush_text(&mut self) {
+diff --git a/crates/pdf/src/import/device.rs b/crates/pdf/src/import/device.rs
+index 84d8885a0..8d23af834 100644
+--- a/crates/pdf/src/import/device.rs
++++ b/crates/pdf/src/import/device.rs
+@@ -204,10 +204,10 @@ impl<'a> Device<'a> for Builder<'_> {
+                 });
+                 if !same {
+                     self.flush_glyphs();
+-                    self.glyphs = Some(GlyphRun { path: BezPath::new(), paint, opacity, stroke, scale, overprint });
++                    self.glyphs = Some(GlyphRun { path: BezPath::new(), cdr_points: 0, glyphs: Vec::new(), paint, opacity, stroke, scale, overprint });
+                 }
+                 if let Some(r) = &mut self.glyphs {
+-                    r.path.extend(bp.iter());
++                    r.append(&bp);
+                 }
+                 self.warn(OUTLINED_TEXT_NOTE);
+             }
+diff --git a/crates/pdf/src/import/state.rs b/crates/pdf/src/import/state.rs
+index abf7499d0..4db4575b6 100644
+--- a/crates/pdf/src/import/state.rs
++++ b/crates/pdf/src/import/state.rs
+@@ -51,6 +51,8 @@ pub(super) fn grouped(
+ /// Glyphs drawn consecutively with the same paint, merged into one path.
+ pub(super) struct GlyphRun {
+     pub(super) path: BezPath,
++    pub(super) cdr_points: usize,
++    pub(super) glyphs: Vec<GlyphBoundary>,
+     pub(super) paint: Paint,
+     pub(super) opacity: f32,
+     pub(super) stroke: Option<StrokeProps>,
+@@ -58,6 +60,105 @@ pub(super) struct GlyphRun {
+     pub(super) overprint: bool,
+ }
+ 
++// The CDR7 curve record stores a u16 point count, including both cubic controls.
++const CDR_CURVE_POINT_LIMIT: usize = u16::MAX as usize;
++// Keep quantization (1/254000 inch per tick) from closing a gap.
++const CDR_SPLIT_GAP_PT: f64 = 0.002;
++
++pub(super) struct GlyphBoundary {
++    start: usize,
++    end: usize,
++    points: usize,
++    bounds: Rect,
++}
++
++impl GlyphRun {
++    pub(super) fn append(&mut self, path: &BezPath) {
++        let points = path.elements().iter().map(|element| match element {
++            PathEl::MoveTo(_) | PathEl::LineTo(_) => 1,
++            PathEl::QuadTo(..) | PathEl::CurveTo(..) => 3,
++            // PathData may materialize an implicit closure as a line
++            // before CDR7 encoding. Reserve its point even if redundant.
++            PathEl::ClosePath => 1,
++        }).sum::<usize>();
++        if points == 0 {
++            return;
++        }
++        self.cdr_points += points;
++        if self.stroke.is_none() && matches!(&self.paint, Paint::Solid { .. }) {
++            let start = self.path.elements().len();
++            self.glyphs.push(GlyphBoundary {
++                start,
++                end: start + path.elements().len(),
++                points,
++                bounds: kurbo::Shape::bounding_box(path),
++            });
++        }
++        self.path.extend(path.iter());
++    }
++
++    /// Only divide a run at gaps across the entire artwork on one axis.
++    /// Every glyph (including its counters) stays whole. Glyphs whose bounds
++    /// overlap stay in the same compound path, preserving their winding.
++    pub(super) fn into_curve_paths(mut self) -> Vec<BezPath> {
++        if self.cdr_points <= CDR_CURVE_POINT_LIMIT || self.glyphs.is_empty() {
++            return vec![self.path];
++        }
++        for vertical in [true, false] {
++            if let Some(chunks) = partition_glyphs(&mut self.glyphs, vertical) {
++                return chunks.into_iter().map(|glyphs| {
++                    let mut path = BezPath::new();
++                    for glyph in glyphs {
++                        path.extend(self.path.elements()[glyph.start..glyph.end].iter().copied());
++                    }
++                    path
++                }).collect();
++            }
++        }
++        // Leave inseparable art intact so the exporter can reject it explicitly.
++        vec![self.path]
++    }
++}
++
++fn partition_glyphs(glyphs: &mut [GlyphBoundary], vertical: bool) -> Option<Vec<&[GlyphBoundary]>> {
++    let interval = |glyph: &GlyphBoundary| {
++        let r = glyph.bounds;
++        if vertical { (r.y0, r.y1) } else { (r.x0, r.x1) }
++    };
++    glyphs.sort_unstable_by(|a, b| interval(a).0.total_cmp(&interval(b).0).then(a.start.cmp(&b.start)));
++
++    let mut chunks = Vec::new();
++    let mut chunk_start = 0;
++    let mut points = 0;
++    let mut slab_start = 0;
++    let mut slab_points = 0;
++    let mut slab_end = f64::NEG_INFINITY;
++    for (index, glyph) in glyphs.iter().enumerate() {
++        let (low, high) = interval(glyph);
++        if low > slab_end + CDR_SPLIT_GAP_PT {
++            if points + slab_points > CDR_CURVE_POINT_LIMIT {
++                chunks.push(&glyphs[chunk_start..slab_start]);
++                chunk_start = slab_start;
++                points = 0;
++            }
++            points += slab_points;
++            slab_start = index;
++            slab_points = 0;
++        }
++        slab_end = slab_end.max(high);
++        slab_points += glyph.points;
++        if slab_points > CDR_CURVE_POINT_LIMIT {
++            return None;
++        }
++    }
++    if points + slab_points > CDR_CURVE_POINT_LIMIT {
++        chunks.push(&glyphs[chunk_start..slab_start]);
++        chunk_start = slab_start;
++    }
++    chunks.push(&glyphs[chunk_start..]);
++    Some(chunks)
++}
++
+ /// How often a tiling pattern was read, and the art (as its paints) each reading drew with the
+ /// swatch made for it.
+ pub(super) type PatternReadings = (u32, Vec<(Vec<Paint>, String)>);
+@@ -322,3 +423,66 @@ mod stroke_outline_tests {
+         assert!(dashed.elements().len() > 100, "dashed: {} elements", dashed.elements().len());
+     }
+ }
++
++#[cfg(test)]
++mod curve_split_tests {
++    use super::*;
++    use kurbo::Shape;
++    use vectorcraft_color::Color;
++
++    fn run() -> GlyphRun {
++        GlyphRun {
++            path: BezPath::new(),
++            cdr_points: 0,
++            glyphs: Vec::new(),
++            paint: Paint::solid(Color::BLACK),
++            opacity: 1.0,
++            stroke: None,
++            scale: 1.0,
++            overprint: false,
++        }
++    }
++
++    fn ring(x: f64, y: f64) -> BezPath {
++        let mut p = BezPath::new();
++        p.move_to((x, y));
++        p.curve_to((x, y + 10.0), (x + 10.0, y + 10.0), (x + 10.0, y));
++        p.close_path();
++        p.move_to((x + 8.0, y + 1.0));
++        p.quad_to((x + 5.0, y + 8.0), (x + 2.0, y + 1.0));
++        p.close_path();
++        p
++    }
++
++    #[test]
++    fn splits_at_whole_glyphs_with_exact_geometry_and_holes() {
++        let mut run = run();
++        for row in 0..100 {
++            for col in 0..100 {
++                run.append(&ring(f64::from(col) * 14.0, f64::from(row) * 15.0));
++            }
++        }
++        assert_eq!(run.cdr_points, 100_000);
++        let original = run.path.clone();
++        let chunks = run.into_curve_paths();
++        assert_eq!(chunks.len(), 2);
++        assert!(chunks[0].bounding_box().y1 < chunks[1].bounding_box().y0);
++        let combined: Vec<_> = chunks.iter().flat_map(BezPath::iter).collect();
++        assert_eq!(combined, original.elements());
++        let counter = kurbo::Point::new(5.0, 3.0);
++        assert_eq!(original.winding(counter), 0);
++        assert_eq!(chunks[0].winding(counter), 0);
++        assert_ne!(chunks[0].winding(kurbo::Point::new(5.0, 6.0)), 0);
++    }
++
++    #[test]
++    fn preserves_inseparable_compound_art_for_explicit_encoder_rejection() {
++        let mut run = run();
++        for _ in 0..8_192 {
++            run.append(&ring(1.5, 2.5));
++        }
++        assert_eq!(run.cdr_points, 81_920);
++        let original = run.path.clone();
++        assert_eq!(run.into_curve_paths(), vec![original]);
++    }
++}

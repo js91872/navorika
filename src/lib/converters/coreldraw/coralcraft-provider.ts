@@ -15,7 +15,7 @@ export type AlphaBitmapPolicy = 'reject' | 'warn';
 export const CORALCRAFT_ENGINE_IDENTITY = {
   provider: 'coralcraft',
   upstreamCommit: 'b1a563bd09221c15c3491015f0e414a1d9ce9adb',
-  patchSeries: 'phase2-0001-0003',
+  patchSeries: 'phase3-0001-0004',
   defaultCdrVersion: 'cdr7' as const,
   defaultTextMode: 'outlines' as const,
   acceptedAlphaPolicy: 'reject' as const,
@@ -354,7 +354,9 @@ export function createCoralCraftCdrWriter(config = resolveCoralCraftConfig()): C
         try {
           const parsed = JSON.parse(response.body.toString('utf8')) as { error?: string };
           if (typeof parsed.error === 'string' && parsed.error.trim()) {
-            errorMsg = sanitizeWorkerError(parsed.error, directory, [config.workerToken, password]);
+            errorMsg = /cdr_curve_points/.test(parsed.error)
+              ? 'This PDF contains a shape that is too complex for native CDR7. Choose CorelDRAW-ready PDF or SVG.'
+              : sanitizeWorkerError(parsed.error, directory, [config.workerToken, password]);
           }
         } catch {
           // Ignore non-JSON error body cleanly
