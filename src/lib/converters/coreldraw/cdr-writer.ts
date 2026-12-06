@@ -3,11 +3,10 @@ import { join } from 'node:path';
 import { createAsanConvertCdrWriter, resolveAsanConvertConfig } from './asanconvert-provider';
 import {
   CORALCRAFT_ENGINE_IDENTITY,
-  computeExecutableSha256,
   createCoralCraftCdrWriter,
   resolveCoralCraftConfig,
 } from './coralcraft-provider';
-import type { CdrWriterProvider, CorelCapabilities } from './types';
+import type { CdrWriterProvider, CorelCapabilities, CoralCraftWorkerHealth } from './types';
 import { CorelConversionError, safeOutputStem } from './validation';
 
 export type NativeCdrProviderKind = 'coralcraft' | 'asanconvert';
@@ -37,14 +36,21 @@ export const unavailableCdrWriter: CdrWriterProvider = {
   async available() {
     return false;
   },
+  async getHealth() {
+    return null;
+  },
   async convert() {
     throw new Error('No verified native CDR writer is configured.');
   },
 };
 
 export function resolveNativeCdrRolloutFlags(env: Record<string, string | undefined> = process.env) {
+  // Explicit kill-switch false on either experimental flag overrides stale inherited PM2 env vars.
+  const experimentalKilled =
+    env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL === 'false' || env.NAVORIKA_NATIVE_CDR_ENABLED === 'false';
   const experimentalEnabled =
-    env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL === 'true' || env.NAVORIKA_NATIVE_CDR_ENABLED === 'true';
+    !experimentalKilled &&
+    (env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL === 'true' || env.NAVORIKA_NATIVE_CDR_ENABLED === 'true');
   const coreldrawAcceptanceRequested = env.NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED === 'true';
   const publicRequested = env.NAVORIKA_NATIVE_CDR_PUBLIC === 'true';
   return {
@@ -54,8 +60,16 @@ export function resolveNativeCdrRolloutFlags(env: Record<string, string | undefi
   };
 }
 
+/**
+ * Binds production public native CDR rollout to ALL mandatory criteria:
+ * - explicit acceptance flag + CoralCraft provider + exact commit & patch series
+ * - CDR7 container + outlined curve text mode + reject alpha-mask policy
+ * - mandatory 64-hex binary SHA-256 matching live worker health telemetry
+ * - real kernel isolation reported by the running non-root worker container
+ */
 export async function isAcceptanceBoundToValidatedEngine(
   env: Record<string, string | undefined> = process.env,
+  workerHealth?: CoralCraftWorkerHealth | null,
 ): Promise<boolean> {
   const { coreldrawAcceptanceRequested } = resolveNativeCdrRolloutFlags(env);
   if (!coreldrawAcceptanceRequested) return false;
@@ -65,13 +79,26 @@ export async function isAcceptanceBoundToValidatedEngine(
   const coralCfg = resolveCoralCraftConfig(env);
   if (coralCfg.cdrVersion !== CORALCRAFT_ENGINE_IDENTITY.defaultCdrVersion) return false;
   if (coralCfg.textMode !== CORALCRAFT_ENGINE_IDENTITY.defaultTextMode) return false;
+  if (coralCfg.alphaBitmapPolicy !== CORALCRAFT_ENGINE_IDENTITY.acceptedAlphaPolicy) return false;
 
-  const expectedSha = env.NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256?.trim().toLowerCase();
-  if (expectedSha) {
-    if (!/^[0-9a-f]{64}$/.test(expectedSha)) return false;
-    const actualSha = await computeExecutableSha256(coralCfg.binaryPath);
-    if (!actualSha || actualSha !== expectedSha) return false;
+  const expectedSha = env.NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256?.trim().toLowerCase() ?? '';
+  if (!/^[0-9a-f]{64}$/.test(expectedSha)) {
+    return false;
   }
+
+  let health = workerHealth;
+  if (health === undefined) {
+    health = await (createCoralCraftCdrWriter(coralCfg).getHealth?.() ?? Promise.resolve(null));
+  }
+  if (!health || !health.ok || !health.containerIsolated) return false;
+  if (health.uid <= 0 || health.euid <= 0) return false;
+  if (health.provider !== CORALCRAFT_ENGINE_IDENTITY.provider) return false;
+  if (health.upstreamCommit !== CORALCRAFT_ENGINE_IDENTITY.upstreamCommit) return false;
+  if (health.patchSeries !== CORALCRAFT_ENGINE_IDENTITY.patchSeries) return false;
+  if (health.cdrVersion !== CORALCRAFT_ENGINE_IDENTITY.defaultCdrVersion) return false;
+  if (health.textMode !== CORALCRAFT_ENGINE_IDENTITY.defaultTextMode) return false;
+  if (health.alphaBitmapPolicy !== CORALCRAFT_ENGINE_IDENTITY.acceptedAlphaPolicy) return false;
+  if (!health.binarySha256 || health.binarySha256.toLowerCase() !== expectedSha) return false;
 
   return true;
 }
@@ -115,11 +142,18 @@ export async function getExperimentalCdrCapabilities(
   const isAuthorizedTester = options.isAuthorizedTester ?? false;
   const { experimentalEnabled, coreldrawAcceptanceRequested, publicRequested } = resolveNativeCdrRolloutFlags(env);
   const { providerName, provider } = getProviderInstance(env);
-  const [engineInstalled, acceptanceBindingValid] = await Promise.all([
-    provider.available(),
-    isAcceptanceBoundToValidatedEngine(env),
-  ]);
   const coralCfg = resolveCoralCraftConfig(env);
+
+  let workerHealth: CoralCraftWorkerHealth | null = null;
+  let engineInstalled = false;
+  if (providerName === 'coralcraft') {
+    workerHealth = await (provider.getHealth?.() ?? Promise.resolve(null));
+    engineInstalled = workerHealth !== null;
+  } else {
+    engineInstalled = await provider.available();
+  }
+
+  const acceptanceBindingValid = await isAcceptanceBoundToValidatedEngine(env, workerHealth);
   const coreldrawAcceptanceVerified = coreldrawAcceptanceRequested && acceptanceBindingValid;
   const publicEnabled = publicRequested && coreldrawAcceptanceVerified && engineInstalled;
   const testerExperimentalEnabled = experimentalEnabled && isAuthorizedTester;
@@ -137,7 +171,7 @@ export async function getExperimentalCdrCapabilities(
       experimentalCdrProvider: 'none',
       experimentalCdrNote:
         publicRequested && !coreldrawAcceptanceVerified
-          ? 'Public native CDR rollout is blocked until CorelDRAW desktop acceptance is verified for the exact validated CoralCraft engine build.'
+          ? 'Public native CDR rollout is blocked until CorelDRAW desktop acceptance is verified with an exact engine binary SHA-256 and isolated worker health check.'
           : 'Native CDR output is disabled by default until CorelDRAW desktop acceptance testing is approved. CorelDRAW-ready PDF, SVG, and EPS remain active.',
       textMode: coralCfg.textMode,
       cdrVersion: coralCfg.cdrVersion,
@@ -156,8 +190,8 @@ export async function getExperimentalCdrCapabilities(
       experimentalCdrWrite: false,
       experimentalCdrProvider: 'none',
       experimentalCdrNote: engineInstalled
-        ? 'Validated non-root sandboxed CoralCraft CDR7 engine is installed locally; native .cdr output remains off until enabled.'
-        : 'Native CDR output is disabled and worker binary/sandbox is not active on this host.',
+        ? 'Validated isolated CoralCraft CDR7 worker service is healthy; native .cdr output remains off until enabled.'
+        : 'Native CDR output is disabled and the isolated worker service is not ready.',
       textMode: coralCfg.textMode,
       cdrVersion: coralCfg.cdrVersion,
       acceptedEngineId: ACCEPTED_NATIVE_CDR_ENGINE_ID,
@@ -175,7 +209,7 @@ export async function getExperimentalCdrCapabilities(
       experimentalCdrWrite: engineInstalled && testerExperimentalEnabled,
       experimentalCdrProvider: engineInstalled && testerExperimentalEnabled ? providerName : 'none',
       experimentalCdrNote: coreldrawAcceptanceRequested
-        ? `Public native CDR rollout is blocked because the active provider/engine does not match accepted profile "${ACCEPTED_NATIVE_CDR_ENGINE_ID}" (outlines/cdr7).`
+        ? `Public native CDR rollout is blocked because live worker telemetry, SHA-256, or configuration does not match "${ACCEPTED_NATIVE_CDR_ENGINE_ID}" (outlines/cdr7/reject-alpha).`
         : 'Public native CDR rollout is blocked because NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED is not set to true.',
       textMode: coralCfg.textMode,
       cdrVersion: coralCfg.cdrVersion,
@@ -195,7 +229,7 @@ export async function getExperimentalCdrCapabilities(
       experimentalCdrProvider: providerName,
       experimentalCdrNote:
         providerName === 'coralcraft'
-          ? 'Native CDR requested, but non-root CoralCraft CLI worker or mandatory bwrap/prlimit isolation is unavailable.'
+          ? 'Native CDR requested, but the isolated non-root CoralCraft Unix-socket worker failed health or authentication checks.'
           : 'Native CDR requested, but AsanConvert credentials or NAVORIKA_ALLOW_EXTERNAL_CDR_UPLOAD=true are missing.',
       textMode: coralCfg.textMode,
       cdrVersion: coralCfg.cdrVersion,
@@ -214,9 +248,9 @@ export async function getExperimentalCdrCapabilities(
     experimentalCdrWrite: activeModeEnabled,
     experimentalCdrProvider: providerName,
     experimentalCdrNote: publicEnabled
-      ? `Native CorelDRAW 7 (.cdr) generated via non-root sandboxed ${providerName} engine. Text is converted to editable vector curves (outlines), not live re-typeable text.`
+      ? `Native CorelDRAW 7 (.cdr) generated via isolated non-root ${providerName} worker. Text is converted to editable vector curves (outlines), not live re-typeable text.`
       : providerName === 'coralcraft'
-        ? 'Authenticated staging CoralCraft CDR7 engine active (non-root sandbox). Text is converted to editable curves rather than live text; CorelDRAW desktop acceptance remains unverified.'
+        ? 'Authenticated staging CoralCraft CDR7 worker active. Text is converted to editable curves rather than live text; CorelDRAW desktop acceptance remains unverified.'
         : 'Authenticated staging AsanConvert API adapter active. Files are transmitted to external AsanConvert servers.',
     textMode: coralCfg.textMode,
     cdrVersion: coralCfg.cdrVersion,
@@ -230,6 +264,7 @@ export async function convertPdfToExperimentalCdr(params: {
   directory: string;
   password?: string;
   isAuthorizedTester?: boolean;
+  signal?: AbortSignal;
   env?: Record<string, string | undefined>;
 }) {
   const env = params.env ?? process.env;
@@ -251,19 +286,20 @@ export async function convertPdfToExperimentalCdr(params: {
 
   if (!caps.engineInstalled || caps.experimentalCdrProvider === 'none') {
     throw new CorelConversionError(
-      `Configured native CDR engine (${caps.experimentalCdrProvider}) is unavailable or failed mandatory non-root sandbox checks.`,
+      `Configured native CDR engine (${caps.experimentalCdrProvider}) failed worker health or isolation verification.`,
       503,
     );
   }
 
   const { providerName, provider } = getProviderInstance(env);
   const outputPath = join(params.directory, `${safeOutputStem(params.originalName)}.cdr`);
-  // Complex PDF preflight parsing (page count, encryption, dimensions) executes inside the
-  // isolated provider boundary rather than loading untrusted PDFs into the Node web process.
+  // Complex PDF preflight parsing and CoralCraft execution run strictly inside the
+  // isolated non-root Unix-socket worker container, never in root Navorika PM2.
   const result = await provider.convert(params.inputPath, {
     directory: params.directory,
     outputPath,
     password: params.password,
+    signal: params.signal,
   });
   const info = await stat(result.path);
   if (!info.size) {
@@ -282,7 +318,7 @@ export async function convertPdfToExperimentalCdr(params: {
     note:
       providerName === 'coralcraft'
         ? caps.publicEnabled
-          ? `Native CorelDRAW 7 (.cdr) via sandboxed CoralCraft (${result.version ?? 'cdr7'}). ${curveDisclosure}`
+          ? `Native CorelDRAW 7 (.cdr) via isolated CoralCraft worker (${result.version ?? 'cdr7'}). ${curveDisclosure}`
           : `Staging CoralCraft CDR (${result.version ?? 'cdr7'}). ${curveDisclosure} Desktop acceptance unverified.`
         : `Staging CDR via AsanConvert external API (${result.version ?? 'cdr'}).`,
     noticeCode: caps.publicEnabled ? 'native-cdr7-verified' : 'experimental-native-cdr-unverified-desktop',

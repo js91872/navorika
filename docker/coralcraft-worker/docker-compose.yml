@@ -1,9 +1,7 @@
 services:
   coralcraft-worker:
-    image: navorika/coralcraft-worker:b1a563b-p2
-    build:
-      context: ../..
-      dockerfile: docker/coralcraft-worker/Dockerfile
+    image: ${CORALCRAFT_WORKER_IMAGE:-ghcr.io/js91872/navorika-coralcraft-worker@sha256:REPLACE_WITH_CI_IMMUTABLE_DIGEST}
+    container_name: navorika-coralcraft-worker
     user: "65532:65532"
     network_mode: none
     read_only: true
@@ -15,13 +13,30 @@ services:
     memswap_limit: 512m
     cpus: 1.0
     pids_limit: 32
+    volumes:
+      - /run/navorika-coralcraft:/run/worker:rw
+      - /etc/navorika/coralcraft-worker.token:/run/secrets/coralcraft_worker_token:ro
     tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=128m
+      - /tmp:rw,noexec,nosuid,nodev,size=192m
     environment:
       CORALCRAFT_NO_PREFS: "1"
       LANG: "C.UTF-8"
-      NAVORIKA_CORALCRAFT_SANDBOX: "container"
-      NAVORIKA_CORALCRAFT_CONTAINERIZED: "true"
+      NAVORIKA_CORALCRAFT_BIN: "/usr/local/bin/coralcraft-cli"
+      NAVORIKA_CORALCRAFT_WORKER_SOCKET: "/run/worker/coralcraft.sock"
+      NAVORIKA_CORALCRAFT_WORKER_TOKEN_FILE: "/run/secrets/coralcraft_worker_token"
       NAVORIKA_CORALCRAFT_WORKER_UID: "65532"
-      NAVORIKA_CORALCRAFT_REQUIRE_CONTAINER_MEM_LIMIT: "true"
-    restart: "no"
+      NAVORIKA_CORALCRAFT_TEXT_MODE: "outlines"
+      NAVORIKA_CORALCRAFT_ALPHA_BITMAP_POLICY: "reject"
+      NAVORIKA_CORALCRAFT_TIMEOUT_MS: "30000"
+      NAVORIKA_CORALCRAFT_MAX_MEM_MB: "512"
+      NAVORIKA_CORALCRAFT_MAX_OUTPUT_MB: "60"
+      NAVORIKA_CORELDRAW_MAX_CONCURRENT_JOBS: "2"
+      NAVORIKA_CORELDRAW_MAX_QUEUE_LENGTH: "6"
+      NAVORIKA_CORELDRAW_QUEUE_TIMEOUT_MS: "15000"
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-I", "/usr/local/lib/coralcraft-worker/healthcheck.py"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped

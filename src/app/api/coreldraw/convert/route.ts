@@ -71,6 +71,10 @@ export async function POST(request: Request) {
   }
 
   try {
+    const contentLengthHeader = request.headers.get('content-length');
+    if (contentLengthHeader && /^\d+$/.test(contentLengthHeader) && Number(contentLengthHeader) > 20_000_000) {
+      throw new CorelConversionError('The request exceeds the 15 MB upload limit.', 413);
+    }
     const form = await request.formData();
     const file = form.get('file');
     const kind = String(form.get('kind') ?? '') as ServerConversionKind;
@@ -126,6 +130,7 @@ export async function POST(request: Request) {
               directory,
               password,
               isAuthorizedTester,
+              signal: request.signal,
             })
           : await convertCorelFile({
               kind,

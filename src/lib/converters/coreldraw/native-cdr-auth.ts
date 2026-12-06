@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const MIN_STAGING_TOKEN_LENGTH = 24;
 
@@ -10,7 +11,20 @@ function constantTimeTokenEquals(expected: string, candidate: string): boolean {
   return timingSafeEqual(sha256Buffer(expected), sha256Buffer(candidate));
 }
 
-function extractRequestToken(request: Request): string {
+function readConfiguredStagingToken(env: Record<string, string | undefined>): string {
+  const tokenFile = env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN_FILE?.trim();
+  if (tokenFile) {
+    try {
+      const val = readFileSync(tokenFile, 'utf8').trim();
+      if (val) return val;
+    } catch {
+      return '';
+    }
+  }
+  return env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN?.trim() ?? '';
+}
+
+function extractHeaderToken(request: Request): string {
   const headerToken = request.headers.get('x-navorika-cdr-tester-token')?.trim();
   if (headerToken) return headerToken;
   const auth = request.headers.get('authorization')?.trim() ?? '';
@@ -20,49 +34,37 @@ function extractRequestToken(request: Request): string {
   return '';
 }
 
-function isUnproxiedLoopbackRequest(request: Request): boolean {
-  // Never treat forwarded proxy requests as direct loopback staging connections.
-  if (request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip')) {
-    return false;
-  }
-  const host = (request.headers.get('host') ?? '').toLowerCase();
-  if (
-    host.startsWith('127.0.0.1:') ||
-    host === '127.0.0.1' ||
-    host.startsWith('localhost:') ||
-    host === 'localhost' ||
-    host.startsWith('[::1]')
-  ) {
-    return true;
-  }
-  try {
-    const parsed = new URL(request.url);
-    return parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1';
-  } catch {
-    return false;
-  }
-}
-
 /**
- * Restricts unapproved experimental native CDR endpoints to authenticated testers
- * (constant-time comparison against NAVORIKA_NATIVE_CDR_STAGING_TOKEN) or explicit
- * unproxied loopback staging when NAVORIKA_NATIVE_CDR_ALLOW_LOOPBACK_STAGING=true.
+ * Restricts unapproved experimental native CDR access strictly to authenticated
+ * staging testers supplying the header secret (never URL query parameters).
  */
 export function isAuthorizedNativeCdrTester(
   request: Request,
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  const configuredToken = env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN?.trim() ?? '';
-  const candidateToken = extractRequestToken(request);
-  if (configuredToken.length >= MIN_STAGING_TOKEN_LENGTH && candidateToken.length > 0) {
-    if (constantTimeTokenEquals(configuredToken, candidateToken)) {
-      return true;
+  // Explicitly refuse URL-based secrets or query overrides so secrets never leak into logs.
+  try {
+    const url = new URL(request.url);
+    if (
+      url.searchParams.has('token') ||
+      url.searchParams.has('stagingToken') ||
+      url.searchParams.has('testerToken')
+    ) {
+      return false;
     }
+  } catch {
+    return false;
   }
 
-  if (env.NAVORIKA_NATIVE_CDR_ALLOW_LOOPBACK_STAGING === 'true' && isUnproxiedLoopbackRequest(request)) {
-    return true;
+  const configuredToken = readConfiguredStagingToken(env);
+  if (configuredToken.length < MIN_STAGING_TOKEN_LENGTH) {
+    return false;
   }
 
-  return false;
+  const candidateToken = extractHeaderToken(request);
+  if (!candidateToken) {
+    return false;
+  }
+
+  return constantTimeTokenEquals(configuredToken, candidateToken);
 }

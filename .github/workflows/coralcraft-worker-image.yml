@@ -1,0 +1,84 @@
+name: CoralCraft Worker Image Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'patches/coralcraft/**'
+      - 'docker/coralcraft-worker/**'
+      - '.github/workflows/coralcraft-worker-image.yml'
+  pull_request:
+    paths:
+      - 'patches/coralcraft/**'
+      - 'docker/coralcraft-worker/**'
+      - '.github/workflows/coralcraft-worker-image.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: coralcraft-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Run Python worker protocol & isolation tests
+        run: python3 -m unittest -v docker/coralcraft-worker/test_worker_server.py
+
+      - name: Build isolated non-root worker Docker image off-box
+        run: |
+          docker build \
+            -f docker/coralcraft-worker/Dockerfile \
+            -t navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }} \
+            .
+          docker save navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }} | gzip -c > /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz
+          sha256sum /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz > /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz.sha256
+          docker run --rm --entrypoint cat navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }} /usr/share/doc/coralcraft-cli/coralcraft-cli.sha256 > /tmp/coralcraft-cli.sha256
+          cat /tmp/coralcraft-cli.sha256
+
+      - name: Verify live hardened container (non-root UID 65532, ro rootfs, cgroups, Unix socket)
+        run: |
+          mkdir -p /tmp/cc-sock
+          chmod 0777 /tmp/cc-sock
+          TOKEN="ci-worker-test-token-minimum-32-characters-long"
+          printf '%s' "$TOKEN" > /tmp/cc-worker.token
+          chmod 0444 /tmp/cc-worker.token
+          CID=$(docker run -d \
+            --user 65532:65532 \
+            --network=none \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --memory=512m \
+            --memory-swap=512m \
+            --cpus=1.0 \
+            --pids-limit=32 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=192m \
+            -v /tmp/cc-sock:/run/worker:rw \
+            -v /tmp/cc-worker.token:/run/secrets/coralcraft_worker_token:ro \
+            -e NAVORIKA_CORALCRAFT_WORKER_TOKEN_FILE=/run/secrets/coralcraft_worker_token \
+            navorika-coralcraft-worker:b1a563b-p2-${{ github.sha }})
+          cleanup() { docker rm -f "$CID" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          for _ in $(seq 1 20); do
+            if [ -S /tmp/cc-sock/coralcraft.sock ]; then break; fi
+            sleep 0.5
+          done
+          docker exec -e NAVORIKA_CORALCRAFT_WORKER_TOKEN_FILE=/run/secrets/coralcraft_worker_token "$CID" /usr/bin/python3 -I /usr/local/lib/coralcraft-worker/healthcheck.py
+
+      - name: Upload verified Docker image package and SHA-256 checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: coralcraft-worker-image-${{ github.sha }}
+          path: |
+            /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz
+            /tmp/navorika-coralcraft-worker-${{ github.sha }}.tar.gz.sha256
+            /tmp/coralcraft-cli.sha256
+          retention-days: 14

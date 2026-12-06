@@ -1,5 +1,5 @@
-# Isolated non-root CoralCraft CLI worker image for experimental PDF -> CDR conversion
-# Build in CI / dev environment only; do not compile Rust toolchains on production VPS.
+# Isolated non-root CoralCraft CLI HTTP-over-Unix-Socket worker service image.
+# Build off-box in CI/builder host; NEVER compile Rust on the production Debian VPS.
 
 FROM rust:1.95.0-slim-bookworm AS builder
 
@@ -24,7 +24,7 @@ RUN git init coralcraft \
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates fonts-dejavu-core fonts-liberation util-linux \
+    ca-certificates fonts-dejavu-core fonts-liberation python3-minimal \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 65532 coralworker \
  && useradd --system --uid 65532 --gid 65532 --home-dir /nonexistent --shell /usr/sbin/nologin coralworker
@@ -32,16 +32,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /build/coralcraft/target/release/coralcraft-cli /usr/local/bin/coralcraft-cli
 COPY --from=builder /build/coralcraft-cli.sha256 /usr/share/doc/coralcraft-cli/coralcraft-cli.sha256
 COPY --from=builder /patches/UPSTREAM_LICENSE-MIT /patches/UPSTREAM_LICENSE-APACHE /patches/UPSTREAM_NOTICE /usr/share/doc/coralcraft-cli/
+COPY docker/coralcraft-worker/worker_server.py /usr/local/lib/coralcraft-worker/worker_server.py
+COPY docker/coralcraft-worker/healthcheck.py /usr/local/lib/coralcraft-worker/healthcheck.py
+
+RUN chmod 0555 /usr/local/bin/coralcraft-cli /usr/local/lib/coralcraft-worker/worker_server.py /usr/local/lib/coralcraft-worker/healthcheck.py
 
 ENV CORALCRAFT_NO_PREFS=1 \
     LANG=C.UTF-8 \
-    NAVORIKA_CORALCRAFT_SANDBOX=container \
-    NAVORIKA_CORALCRAFT_CONTAINERIZED=true \
+    NAVORIKA_CORALCRAFT_BIN=/usr/local/bin/coralcraft-cli \
+    NAVORIKA_CORALCRAFT_WORKER_SOCKET=/run/worker/coralcraft.sock \
     NAVORIKA_CORALCRAFT_WORKER_UID=65532 \
-    NAVORIKA_CORALCRAFT_REQUIRE_CONTAINER_MEM_LIMIT=true
+    NAVORIKA_CORALCRAFT_TEXT_MODE=outlines \
+    NAVORIKA_CORALCRAFT_ALPHA_BITMAP_POLICY=reject
 
 USER 65532:65532
-WORKDIR /work
+WORKDIR /tmp
 
-ENTRYPOINT ["/usr/local/bin/coralcraft-cli"]
-CMD ["--version"]
+ENTRYPOINT ["/usr/bin/python3", "-I", "/usr/local/lib/coralcraft-worker/worker_server.py"]

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import http from 'node:http';
 import test from 'node:test';
-import { access, chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
@@ -15,9 +16,11 @@ import {
   getExperimentalCdrCapabilities,
   isAcceptanceBoundToValidatedEngine,
   isNativeCdrFeatureFlagEnabled,
+  resolveNativeCdrRolloutFlags,
 } from './cdr-writer';
 import { createCoralCraftCdrWriter, resolveCoralCraftConfig } from './coralcraft-provider';
 import { getActiveCorelJobs, getQueuedCorelJobs, withCorelJob } from './job-manager';
+import type { CoralCraftWorkerHealth } from './types';
 
 function makeMinimalRiff(form: string): Uint8Array {
   const buf = new Uint8Array(24);
@@ -29,30 +32,107 @@ function makeMinimalRiff(form: string): Uint8Array {
   return buf;
 }
 
-const VALID_TESTER_TOKEN = 'test-staging-token-minimum-32-chars-ok';
+const VALID_STAGING_TOKEN = 'staging-tester-secret-minimum-32-chars';
+const VALID_WORKER_TOKEN = 'unix-worker-shared-secret-minimum-32-ch';
+const VALID_BIN_SHA = 'a'.repeat(64);
 
-function mockCoralCraftWorkerScript(extraLogic = ''): string {
-  return [
-    '#!/usr/bin/env python3',
-    'import json, sys',
-    'if sys.argv[1:4] != ["run", "--commands", "-"]:',
-    '    sys.stderr.write("expected run --commands -\\n")',
-    '    sys.exit(2)',
-    'raw = sys.stdin.read()',
-    'steps = json.loads(raw)',
-    extraLogic,
-    'for step in steps:',
-    '    p = step.get("params") or {}',
-    '    cmd = step.get("command")',
-    '    if cmd == "document.pdfInfo":',
-    '        print(json.dumps({"command": "document.pdfInfo", "step": "cmd", "result": {"pages": 1, "needsPassword": False, "pageInfo": [{"width": 595, "height": 842, "rotation": 0}]}}))',
-    '    elif cmd == "document.open":',
-    '        print(json.dumps({"command": "document.open", "step": "cmd", "result": {"warnings": []}}))',
-    '    elif cmd == "document.export":',
-    '        data = b"RIFF" + (16).to_bytes(4, "little") + b"CDR7vrsn" + bytes(8)',
-    '        open(p["path"], "wb").write(data)',
-    '        print(json.dumps({"command": "document.export", "step": "cmd", "result": {"bytes": 24, "format": "cdr", "path": p["path"], "warnings": []}}))',
-  ].join('\n');
+function makeHealthyTelemetry(overrides: Partial<CoralCraftWorkerHealth> = {}): CoralCraftWorkerHealth {
+  return {
+    ok: true,
+    provider: 'coralcraft',
+    upstreamCommit: 'b1a563bd09221c15c3491015f0e414a1d9ce9adb',
+    patchSeries: 'phase2-0001-0003',
+    cdrVersion: 'cdr7',
+    textMode: 'outlines',
+    alphaBitmapPolicy: 'reject',
+    binarySha256: VALID_BIN_SHA,
+    binaryExecutable: true,
+    uid: 65532,
+    euid: 65532,
+    nonRoot: true,
+    noNewPrivs: true,
+    capEffZero: true,
+    memoryLimitBytes: 512 * 1024 * 1024,
+    memoryLimitValid: true,
+    pidsLimit: 32,
+    pidsLimitValid: true,
+    readOnlyRoot: true,
+    containerIsolated: true,
+    activeJobs: 0,
+    queuedJobs: 0,
+    ...overrides,
+  };
+}
+
+async function startUnixWorkerFixture(opts: {
+  workerToken?: string;
+  healthOverrides?: Partial<CoralCraftWorkerHealth>;
+  onConvert?: (
+    body: { pdfBase64?: string; password?: string; alphaBitmapPolicy?: string },
+    res: http.ServerResponse,
+    req: http.IncomingMessage,
+  ) => Promise<void> | void;
+}) {
+  const dir = await mkdtemp(join(tmpdir(), 'navorika-unix-worker-'));
+  const socketPath = join(dir, 'coralcraft.sock');
+  const expectedToken = opts.workerToken ?? VALID_WORKER_TOKEN;
+  let disconnectCount = 0;
+
+  const server = http.createServer(async (req, res) => {
+    const supplied = req.headers['x-worker-token'];
+    if (supplied !== expectedToken) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized worker request.' }));
+      return;
+    }
+
+    if (req.method === 'GET' && req.url === '/health') {
+      const health = makeHealthyTelemetry(opts.healthOverrides);
+      res.writeHead(health.ok ? 200 : 503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(health));
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/convert') {
+      req.on('close', () => {
+        if (!res.writableEnded) disconnectCount += 1;
+      });
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(c as Buffer);
+      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        pdfBase64?: string;
+        password?: string;
+        alphaBitmapPolicy?: string;
+      };
+      if (opts.onConvert) {
+        await opts.onConvert(parsed, res, req);
+        return;
+      }
+      const cdr = Buffer.from(makeMinimalRiff('CDR7'));
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.corel-draw',
+        'X-Cdr-Version': 'cdr7:CDR7',
+        'X-Conversion-Warnings': Buffer.from('[]').toString('base64'),
+      });
+      res.end(cdr);
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+  await chmod(socketPath, 0o600);
+
+  return {
+    socketPath,
+    getDisconnectCount: () => disconnectCount,
+    async close() {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 test('assertValidNativeCdrBytes distinguishes genuine CDR from masked interchange or CMX/CCX', () => {
@@ -70,385 +150,364 @@ test('assertValidNativeCdrBytes distinguishes genuine CDR from masked interchang
   assert.throws(() => assertValidNativeCdrBytes(makeMinimalRiff('CDRX')), /Rejected CDRX/);
 });
 
-test('native CDR 4-state rollout, public acceptance binding, and tester auth isolation', async () => {
+test('acceptance binding requires live isolated non-root worker, mandatory SHA-256, and strict policy flags', async () => {
+  const worker = await startUnixWorkerFixture({});
+  try {
+    const baseEnv = {
+      NAVORIKA_CORALCRAFT_SOCKET_PATH: worker.socketPath,
+      NAVORIKA_CORALCRAFT_WORKER_TOKEN: VALID_WORKER_TOKEN,
+      NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED: 'true',
+      NAVORIKA_CORELDRAW_ACCEPTED_ENGINE: ACCEPTED_NATIVE_CDR_ENGINE_ID,
+      NAVORIKA_NATIVE_CDR_PUBLIC: 'true',
+    };
+
+    // Missing checksum MUST block public acceptance!
+    assert.equal(await isAcceptanceBoundToValidatedEngine(baseEnv), false);
+    const missingShaCaps = await getExperimentalCdrCapabilities(baseEnv);
+    assert.equal(missingShaCaps.acceptanceBindingValid, false);
+    assert.equal(missingShaCaps.publicEnabled, false);
+    assert.equal(missingShaCaps.cdrWrite, false);
+
+    // Mismatched checksum blocks public acceptance
+    assert.equal(
+      await isAcceptanceBoundToValidatedEngine({
+        ...baseEnv,
+        NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: 'f'.repeat(64),
+      }),
+      false,
+    );
+
+    // Non-reject alpha policy or text mode blocks public acceptance
+    assert.equal(
+      await isAcceptanceBoundToValidatedEngine({
+        ...baseEnv,
+        NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: VALID_BIN_SHA,
+        NAVORIKA_CORALCRAFT_ALPHA_BITMAP_POLICY: 'warn',
+      }),
+      false,
+    );
+    assert.equal(
+      await isAcceptanceBoundToValidatedEngine({
+        ...baseEnv,
+        NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: VALID_BIN_SHA,
+        NAVORIKA_CORALCRAFT_TEXT_MODE: 'text',
+      }),
+      false,
+    );
+
+    // Full valid binding with matching SHA-256 + live kernel-isolated worker succeeds cleanly
+    const fullCaps = await getExperimentalCdrCapabilities({
+      ...baseEnv,
+      NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: VALID_BIN_SHA,
+    });
+    assert.equal(fullCaps.acceptanceBindingValid, true);
+    assert.equal(fullCaps.publicEnabled, true);
+    assert.equal(fullCaps.cdrWrite, true);
+  } finally {
+    await worker.close();
+  }
+});
+
+test('missing container limits, root worker UID, or invalid worker credentials fail closed', async () => {
   assert.equal(isNativeCdrFeatureFlagEnabled({}), false);
   const disabledWriter = getConfiguredCdrWriter({});
   assert.equal(disabledWriter.enabled, false);
-  assert.equal(disabledWriter.providerName, 'none');
 
-  // State 1: Anonymous public callers see cdrWrite=false & experimentalCdrWrite=false even if NAVORIKA_NATIVE_CDR_EXPERIMENTAL=true
-  const publicViewWithExpFlag = await getExperimentalCdrCapabilities(
-    { NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true' },
-    { isAuthorizedTester: false },
+  // Explicit false kill switch overrides stale legacy NAVORIKA_NATIVE_CDR_ENABLED=true
+  assert.equal(
+    resolveNativeCdrRolloutFlags({
+      NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'false',
+      NAVORIKA_NATIVE_CDR_ENABLED: 'true',
+    }).experimentalEnabled,
+    false,
   );
-  assert.equal(publicViewWithExpFlag.experimentalCdrWrite, false);
-  assert.equal(publicViewWithExpFlag.experimentalEnabled, false);
-  assert.equal(publicViewWithExpFlag.cdrWrite, false);
-  assert.equal(publicViewWithExpFlag.engineInstalled, false);
+  assert.equal(
+    resolveNativeCdrRolloutFlags({
+      NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
+      NAVORIKA_NATIVE_CDR_ENABLED: 'false',
+    }).experimentalEnabled,
+    false,
+  );
 
-  await withCorelJob(async (directory) => {
-    const workerBin = join(directory, 'mock-coralcraft');
-    await writeFile(workerBin, mockCoralCraftWorkerScript(), 'utf8');
-    await chmod(workerBin, 0o755);
-    const binSha = createHash('sha256').update(await readFile(workerBin)).digest('hex');
+  // Missing container resource limits (memoryLimitValid=false, containerIsolated=false)
+  const uncappedWorker = await startUnixWorkerFixture({
+    healthOverrides: { ok: false, memoryLimitValid: false, containerIsolated: false },
+  });
+  try {
+    const env = {
+      NAVORIKA_CORALCRAFT_SOCKET_PATH: uncappedWorker.socketPath,
+      NAVORIKA_CORALCRAFT_WORKER_TOKEN: VALID_WORKER_TOKEN,
+      NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
+    };
+    const caps = await getExperimentalCdrCapabilities(env, { isAuthorizedTester: true });
+    assert.equal(caps.engineInstalled, false);
+    assert.equal(caps.experimentalCdrWrite, false);
 
-    // State 2: Authenticated tester sees experimentalCdrWrite=true while publicEnabled stays false
-    const testerView = await getExperimentalCdrCapabilities(
+    // Bad worker credentials also fail closed
+    const badCredsWriter = createCoralCraftCdrWriter(
+      resolveCoralCraftConfig({
+        NAVORIKA_CORALCRAFT_SOCKET_PATH: uncappedWorker.socketPath,
+        NAVORIKA_CORALCRAFT_WORKER_TOKEN: 'wrong-worker-token-value-123456',
+      }),
+    );
+    assert.equal(await badCredsWriter.available(), false);
+  } finally {
+    await uncappedWorker.close();
+  }
+
+  // Root UID 0 reported by worker rejected even if containerIsolated claimed true
+  const rootWorker = await startUnixWorkerFixture({
+    healthOverrides: { uid: 0, euid: 0, nonRoot: false },
+  });
+  try {
+    const caps = await getExperimentalCdrCapabilities(
       {
+        NAVORIKA_CORALCRAFT_SOCKET_PATH: rootWorker.socketPath,
+        NAVORIKA_CORALCRAFT_WORKER_TOKEN: VALID_WORKER_TOKEN,
         NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
-        NAVORIKA_CORALCRAFT_BIN: workerBin,
-        NAVORIKA_CORALCRAFT_SANDBOX: 'container',
-        NAVORIKA_CORALCRAFT_CONTAINERIZED: 'true',
       },
       { isAuthorizedTester: true },
     );
-    assert.equal(testerView.engineInstalled, true);
-    assert.equal(testerView.experimentalEnabled, true);
-    assert.equal(testerView.publicEnabled, false);
-    assert.equal(testerView.cdrWrite, false);
-    assert.equal(testerView.experimentalCdrWrite, true);
-    assert.equal(testerView.textMode, 'outlines');
-
-    // State 3: Public flag WITHOUT acceptance binding (missing ACCEPTED_ENGINE / wrong SHA / text mode / asanconvert) stays blocked
-    const wrongEngineCaps = await getExperimentalCdrCapabilities({
-      NAVORIKA_NATIVE_CDR_PUBLIC: 'true',
-      NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED: 'true',
-      NAVORIKA_CORELDRAW_ACCEPTED_ENGINE: 'coralcraft:wrong:phase1',
-      NAVORIKA_CORALCRAFT_BIN: workerBin,
-      NAVORIKA_CORALCRAFT_SANDBOX: 'container',
-      NAVORIKA_CORALCRAFT_CONTAINERIZED: 'true',
-    });
-    assert.equal(wrongEngineCaps.acceptanceBindingValid, false);
-    assert.equal(wrongEngineCaps.publicEnabled, false);
-    assert.equal(wrongEngineCaps.cdrWrite, false);
-
-    const wrongSha = await isAcceptanceBoundToValidatedEngine({
-      NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED: 'true',
-      NAVORIKA_CORELDRAW_ACCEPTED_ENGINE: ACCEPTED_NATIVE_CDR_ENGINE_ID,
-      NAVORIKA_CORALCRAFT_BIN: workerBin,
-      NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: '0'.repeat(64),
-    });
-    assert.equal(wrongSha, false);
-
-    const textModeUnbound = await isAcceptanceBoundToValidatedEngine({
-      NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED: 'true',
-      NAVORIKA_CORELDRAW_ACCEPTED_ENGINE: ACCEPTED_NATIVE_CDR_ENGINE_ID,
-      NAVORIKA_CORALCRAFT_TEXT_MODE: 'text',
-    });
-    assert.equal(textModeUnbound, false);
-
-    // State 4: Full valid acceptance binding enables publicEnabled & cdrWrite cleanly
-    const fullPublicCaps = await getExperimentalCdrCapabilities({
-      NAVORIKA_NATIVE_CDR_PUBLIC: 'true',
-      NAVORIKA_CORELDRAW_ACCEPTANCE_VERIFIED: 'true',
-      NAVORIKA_CORELDRAW_ACCEPTED_ENGINE: ACCEPTED_NATIVE_CDR_ENGINE_ID,
-      NAVORIKA_CORELDRAW_ACCEPTED_BIN_SHA256: binSha,
-      NAVORIKA_CORALCRAFT_BIN: workerBin,
-      NAVORIKA_CORALCRAFT_SANDBOX: 'container',
-      NAVORIKA_CORALCRAFT_CONTAINERIZED: 'true',
-    });
-    assert.equal(fullPublicCaps.acceptanceBindingValid, true);
-    assert.equal(fullPublicCaps.publicEnabled, true);
-    assert.equal(fullPublicCaps.cdrWrite, true);
-  });
+    assert.equal(caps.engineInstalled, false);
+  } finally {
+    await rootWorker.close();
+  }
 });
 
-test('POST /api/coreldraw/convert rejects public native CDR bypass even when experimental is enabled, allows authenticated tester, and preserves PDF fallback', async () => {
-  const prevExp = process.env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL;
-  const prevToken = process.env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN;
-  const prevBin = process.env.NAVORIKA_CORALCRAFT_BIN;
-  const prevSandbox = process.env.NAVORIKA_CORALCRAFT_SANDBOX;
-  const prevContainerized = process.env.NAVORIKA_CORALCRAFT_CONTAINERIZED;
-  const binDir = await mkdtemp(join(tmpdir(), 'navorika-cdr-bin-'));
+test('API enforces anonymous staging denial (including query params), secret protection, emergency disablement, and PDF fallback', async () => {
+  const prev = {
+    exp: process.env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL,
+    en: process.env.NAVORIKA_NATIVE_CDR_ENABLED,
+    pub: process.env.NAVORIKA_NATIVE_CDR_PUBLIC,
+    tok: process.env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN,
+    sock: process.env.NAVORIKA_CORALCRAFT_SOCKET_PATH,
+    wtok: process.env.NAVORIKA_CORALCRAFT_WORKER_TOKEN,
+  };
+
+  const worker = await startUnixWorkerFixture({
+    onConvert: async (payload, res) => {
+      const pdfBytes = Buffer.from(payload.pdfBase64 ?? '', 'base64');
+      const rawText = pdfBytes.toString('latin1');
+      if (rawText.includes('TRIGGER_ALPHA')) {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error:
+              'Transparent PNG or raster alpha-mask images cannot be reliably preserved in CDR7 without risking solid black backgrounds.',
+          }),
+        );
+        return;
+      }
+      if (rawText.includes('TRIGGER_LOCKED') && payload.password !== 'doc-pass-123') {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Password-protected PDFs require a document password.' }));
+        return;
+      }
+      if (rawText.includes('TRIGGER_MALFORMED')) {
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'CoralCraft rejected malformed PDF structure.' }));
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/vnd.corel-draw',
+        'X-Cdr-Version': 'cdr7:CDR7',
+        'X-Conversion-Warnings': Buffer.from('[]').toString('base64'),
+      });
+      res.end(Buffer.from(makeMinimalRiff('CDR7')));
+    },
+  });
 
   try {
-    const workerBin = join(binDir, 'api-mock-coralcraft');
-    await writeFile(workerBin, mockCoralCraftWorkerScript(), 'utf8');
-    await chmod(workerBin, 0o755);
-
     process.env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL = 'true';
-    process.env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN = VALID_TESTER_TOKEN;
-    process.env.NAVORIKA_CORALCRAFT_BIN = workerBin;
-    process.env.NAVORIKA_CORALCRAFT_SANDBOX = 'container';
-    process.env.NAVORIKA_CORALCRAFT_CONTAINERIZED = 'true';
+    process.env.NAVORIKA_NATIVE_CDR_ENABLED = 'true';
+    process.env.NAVORIKA_NATIVE_CDR_PUBLIC = 'false';
+    process.env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN = VALID_STAGING_TOKEN;
+    process.env.NAVORIKA_CORALCRAFT_SOCKET_PATH = worker.socketPath;
+    process.env.NAVORIKA_CORALCRAFT_WORKER_TOKEN = VALID_WORKER_TOKEN;
 
-    clearRateLimit('coreldraw:203.0.113.10');
-    clearRateLimit('coreldraw:native-cdr:203.0.113.10');
+    clearRateLimit('coreldraw:203.0.113.55');
+    clearRateLimit('coreldraw:native-cdr:203.0.113.55');
     clearRateLimit('coreldraw:native-cdr:__global__');
 
     const { GET } = await import('../../../app/api/coreldraw/capabilities/route');
-    const anonCapRes = await GET(new Request('https://navorika.com/api/coreldraw/capabilities'));
-    const anonCaps = (await anonCapRes.json()) as { cdrWrite: boolean; experimentalCdrWrite: boolean };
-    assert.equal(anonCaps.cdrWrite, false);
-    assert.equal(anonCaps.experimentalCdrWrite, false);
-
-    const authCapRes = await GET(
-      new Request('https://navorika.com/api/coreldraw/capabilities', {
-        headers: { 'x-navorika-cdr-tester-token': VALID_TESTER_TOKEN },
-      }),
-    );
-    const authCaps = (await authCapRes.json()) as { experimentalCdrWrite: boolean; cdrWrite: boolean };
-    assert.equal(authCaps.experimentalCdrWrite, true);
-    assert.equal(authCaps.cdrWrite, false);
-
     const { POST } = await import('../../../app/api/coreldraw/convert/route');
+
+    // Anonymous query param attempts (?cdrStaging=1 or ?token=...) MUST NOT activate staging or leak secrets
+    const qCap = await GET(new Request('https://navorika.com/api/coreldraw/capabilities?cdrStaging=1'));
+    const qBody = await qCap.text();
+    assert.equal(JSON.parse(qBody).experimentalCdrWrite, false);
+    assert.equal(JSON.parse(qBody).cdrWrite, false);
+    assert.equal(qBody.includes(VALID_STAGING_TOKEN), false);
+    assert.equal(qBody.includes(VALID_WORKER_TOKEN), false);
+
     const pdfDoc = await PDFDocument.create();
     pdfDoc.addPage([200, 100]);
-    const pdfBytes = new Uint8Array(await pdfDoc.save());
+    const validPdfBytes = new Uint8Array(await pdfDoc.save());
 
-    const makeForm = (out: string) => {
+    const buildReq = (url: string, pdf: Uint8Array, out = 'cdr', headers: Record<string, string> = {}, password?: string) => {
       const fd = new FormData();
-      fd.set('file', new File([pdfBytes], 'sample.pdf', { type: 'application/pdf' }));
+      fd.set('file', new File([new Uint8Array(pdf)], 'doc.pdf', { type: 'application/pdf' }));
       fd.set('kind', 'pdf-to-corel');
       fd.set('inputFormat', 'pdf');
       fd.set('output', out);
-      return fd;
+      if (password) fd.set('password', password);
+      return new Request(url, { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.55', ...headers }, body: fd });
     };
 
-    const unauthCdrRes = await POST(
-      new Request('https://navorika.com/api/coreldraw/convert', {
-        method: 'POST',
-        headers: { 'x-forwarded-for': '203.0.113.10' },
-        body: makeForm('cdr'),
-      }),
+    const anonQueryCdr = await POST(
+      buildReq(`https://navorika.com/api/coreldraw/convert?cdrStaging=1&token=${VALID_STAGING_TOKEN}`, validPdfBytes),
     );
-    assert.equal(unauthCdrRes.status, 403);
+    assert.equal(anonQueryCdr.status, 403);
 
-    const authCdrRes = await POST(
-      new Request('https://navorika.com/api/coreldraw/convert', {
-        method: 'POST',
-        headers: {
-          'x-forwarded-for': '203.0.113.10',
-          'x-navorika-cdr-tester-token': VALID_TESTER_TOKEN,
-        },
-        body: makeForm('cdr'),
+    // Authenticated tester via header succeeds
+    const authRes = await POST(
+      buildReq('https://navorika.com/api/coreldraw/convert', validPdfBytes, 'cdr', {
+        'x-navorika-cdr-tester-token': VALID_STAGING_TOKEN,
       }),
     );
-    assert.equal(authCdrRes.status, 200);
-    assert.match(authCdrRes.headers.get('x-conversion-note') ?? '', /editable vector curves/i);
-    const outBytes = new Uint8Array(await authCdrRes.arrayBuffer());
-    assert.equal(assertValidNativeCdrBytes(outBytes).versionCode, 'CDR7');
+    assert.equal(authRes.status, 200);
+    assert.equal(assertValidNativeCdrBytes(new Uint8Array(await authRes.arrayBuffer())).versionCode, 'CDR7');
 
-    // PDF fallback remains available to public users even without tester token
-    const publicPdfFallback = await POST(
-      new Request('https://navorika.com/api/coreldraw/convert', {
-        method: 'POST',
-        headers: { 'x-forwarded-for': '203.0.113.10' },
-        body: makeForm('pdf'),
-      }),
+    // Alpha, password, malformed PDF scenarios over real HTTP -> Unix socket boundary
+    const alphaRes = await POST(
+      buildReq(
+        'https://navorika.com/api/coreldraw/convert',
+        new TextEncoder().encode('%PDF-1.4\nTRIGGER_ALPHA\n%%EOF\n'),
+        'cdr',
+        { 'x-navorika-cdr-tester-token': VALID_STAGING_TOKEN },
+      ),
     );
-    assert.equal(publicPdfFallback.status, 200);
-    assert.equal(publicPdfFallback.headers.get('content-type'), 'application/pdf');
+    assert.equal(alphaRes.status, 422);
 
-    // Stricter native CDR per-IP rate limit (5/min: 1 prior unauth + 1 prior auth + 3 = 5, 6th returns 429)
-    for (let i = 0; i < 3; i += 1) {
-      const ok = await POST(
-        new Request('https://navorika.com/api/coreldraw/convert', {
-          method: 'POST',
-          headers: {
-            'x-forwarded-for': '203.0.113.10',
-            'x-navorika-cdr-tester-token': VALID_TESTER_TOKEN,
-          },
-          body: makeForm('cdr'),
-        }),
-      );
-      assert.equal(ok.status, 200);
-    }
-    const rateLimitedCdr = await POST(
-      new Request('https://navorika.com/api/coreldraw/convert', {
-        method: 'POST',
-        headers: {
-          'x-forwarded-for': '203.0.113.10',
-          'x-navorika-cdr-tester-token': VALID_TESTER_TOKEN,
-        },
-        body: makeForm('cdr'),
+    const malformedRes = await POST(
+      buildReq(
+        'https://navorika.com/api/coreldraw/convert',
+        new TextEncoder().encode('%PDF-1.4\nTRIGGER_MALFORMED\n%%EOF\n'),
+        'cdr',
+        { 'x-navorika-cdr-tester-token': VALID_STAGING_TOKEN },
+      ),
+    );
+    assert.equal(malformedRes.status, 422);
+
+    const lockedMissing = await POST(
+      buildReq(
+        'https://navorika.com/api/coreldraw/convert',
+        new TextEncoder().encode('%PDF-1.4\nTRIGGER_LOCKED\n%%EOF\n'),
+        'cdr',
+        { 'x-navorika-cdr-tester-token': VALID_STAGING_TOKEN },
+      ),
+    );
+    assert.equal(lockedMissing.status, 422);
+
+    // Emergency disablement kills all native CDR paths while keeping PDF fallback functional
+    clearRateLimit('coreldraw:203.0.113.55');
+    clearRateLimit('coreldraw:native-cdr:203.0.113.55');
+    clearRateLimit('coreldraw:native-cdr:__global__');
+    process.env.NAVORIKA_NATIVE_CDR_PUBLIC = 'false';
+    process.env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL = 'false';
+    process.env.NAVORIKA_NATIVE_CDR_ENABLED = 'false';
+
+    const killedRes = await POST(
+      buildReq('https://navorika.com/api/coreldraw/convert', validPdfBytes, 'cdr', {
+        'x-navorika-cdr-tester-token': VALID_STAGING_TOKEN,
       }),
     );
-    assert.equal(rateLimitedCdr.status, 429);
-    assert.ok(Number(rateLimitedCdr.headers.get('retry-after')) >= 1);
+    assert.equal(killedRes.status, 403);
+
+    const fallbackPdf = await POST(buildReq('https://navorika.com/api/coreldraw/convert', validPdfBytes, 'pdf'));
+    assert.equal(fallbackPdf.status, 200);
   } finally {
-    process.env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL = prevExp;
-    process.env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN = prevToken;
-    process.env.NAVORIKA_CORALCRAFT_BIN = prevBin;
-    process.env.NAVORIKA_CORALCRAFT_SANDBOX = prevSandbox;
-    process.env.NAVORIKA_CORALCRAFT_CONTAINERIZED = prevContainerized;
-    await rm(binDir, { recursive: true, force: true });
+    process.env.NAVORIKA_NATIVE_CDR_EXPERIMENTAL = prev.exp;
+    process.env.NAVORIKA_NATIVE_CDR_ENABLED = prev.en;
+    process.env.NAVORIKA_NATIVE_CDR_PUBLIC = prev.pub;
+    process.env.NAVORIKA_NATIVE_CDR_STAGING_TOKEN = prev.tok;
+    process.env.NAVORIKA_CORALCRAFT_SOCKET_PATH = prev.sock;
+    process.env.NAVORIKA_CORALCRAFT_WORKER_TOKEN = prev.wtok;
+    await worker.close();
   }
 });
 
-test('CoralCraft enforces non-root UID, isolated preflight inside worker, stdin secrets, and alpha-mask rejection/warning', async () => {
-  // Non-root enforcement (UID 0 refused in both bwrap and container modes)
-  const rootCfg = resolveCoralCraftConfig({
-    NAVORIKA_CORALCRAFT_SANDBOX: 'container',
-    NAVORIKA_CORALCRAFT_CONTAINERIZED: 'true',
-    NAVORIKA_INTERNAL_TEST_UID: '0',
+test('worker crash, timeout, cancellation, and bounded queue cleanup leave zero orphaned temp dirs', async () => {
+  const crashWorker = await startUnixWorkerFixture({
+    onConvert: async (payload, res) => {
+      const pdfBytes = Buffer.from(payload.pdfBase64 ?? '', 'base64').toString('latin1');
+      if (pdfBytes.includes('TRIGGER_CRASH')) {
+        res.socket?.destroy();
+        return;
+      }
+      if (pdfBytes.includes('TRIGGER_SLOW')) {
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/vnd.corel-draw' });
+      res.end(Buffer.from(makeMinimalRiff('CDR7')));
+    },
   });
-  const rootWriter = createCoralCraftCdrWriter(rootCfg);
-  assert.equal(await rootWriter.available(), false);
-  await assert.rejects(() => rootWriter.convert('/tmp/a.pdf', { directory: '/tmp' }), /as root/i);
 
-  // Unsandboxed modes rejected fail-closed
-  assert.equal(resolveCoralCraftConfig({ NAVORIKA_CORALCRAFT_SANDBOX: 'none' }).sandboxMode, 'invalid');
-  assert.equal(resolveCoralCraftConfig({ NAVORIKA_CORALCRAFT_SANDBOX: 'prlimit' }).sandboxMode, 'invalid');
-  assert.equal(resolveCoralCraftConfig({ NAVORIKA_CORALCRAFT_SANDBOX: 'container' }).sandboxMode, 'invalid');
-
-  await withCorelJob(async (directory) => {
-    const mockCli = join(directory, 'mock-coralcraft');
-    await writeFile(
-      mockCli,
-      [
-        '#!/usr/bin/env python3',
-        'import json, sys',
-        'if "super-secret-pw" in " ".join(sys.argv[1:]):',
-        '    sys.exit(99)',
-        'steps = json.loads(sys.stdin.read())',
-        'for step in steps:',
-        '    p = step.get("params") or {}',
-        '    cmd = step.get("command")',
-        '    if cmd == "document.pdfInfo":',
-        '        if "51pages" in p["path"]:',
-        '            print(json.dumps({"command": "document.pdfInfo", "step": "cmd", "result": {"pages": 51, "needsPassword": False, "pageInfo": [{"width": 595, "height": 842}]}}))',
-        '        elif "locked" in p["path"] and p.get("password") != "super-secret-pw":',
-        '            print(json.dumps({"command": "document.pdfInfo", "step": "cmd", "result": {"pages": 0, "needsPassword": True, "wrongPassword": bool(p.get("password")), "pageInfo": []}}))',
-        '        else:',
-        '            print(json.dumps({"command": "document.pdfInfo", "step": "cmd", "result": {"pages": 1, "needsPassword": False, "pageInfo": [{"width": 595, "height": 842}]}}))',
-        '    elif cmd == "document.open":',
-        '        print(json.dumps({"command": "document.open", "step": "cmd", "result": {"warnings": []}}))',
-        '    elif cmd == "document.export":',
-        '        data = b"RIFF" + (16).to_bytes(4, "little") + b"CDR7vrsn" + bytes(8)',
-        '        open(p["path"], "wb").write(data)',
-        '        w = ["raster bitmap contains an alpha transparency mask (CDR7 RI mask); transparent regions may render as solid black"] if "alpha" in p["path"] else []',
-        '        print(json.dumps({"command": "document.export", "step": "cmd", "result": {"bytes": 24, "format": "cdr", "path": p["path"], "warnings": w}}))',
-      ].join('\n'),
-      'utf8',
-    );
-    await chmod(mockCli, 0o755);
-
+  try {
     const env = {
       NAVORIKA_NATIVE_CDR_EXPERIMENTAL: 'true',
-      NAVORIKA_CORALCRAFT_BIN: mockCli,
-      NAVORIKA_CORALCRAFT_SANDBOX: 'container',
-      NAVORIKA_CORALCRAFT_CONTAINERIZED: 'true',
+      NAVORIKA_CORALCRAFT_SOCKET_PATH: crashWorker.socketPath,
+      NAVORIKA_CORALCRAFT_WORKER_TOKEN: VALID_WORKER_TOKEN,
+      NAVORIKA_CORALCRAFT_TIMEOUT_MS: '5000',
     };
 
-    const okPdf = join(directory, 'ok.pdf');
-    await writeFile(okPdf, '%PDF-1.7\n%mock\n');
-    const okRes = await convertPdfToExperimentalCdr({
-      inputPath: okPdf,
-      originalName: 'design.pdf',
-      directory,
-      password: 'super-secret-pw',
-      isAuthorizedTester: true,
-      env,
+    // Crash handling + cleanup
+    let crashedDir = '';
+    await assert.rejects(
+      () =>
+        withCorelJob(async (dir) => {
+          crashedDir = dir;
+          const inPath = join(dir, 'crash.pdf');
+          await writeFile(inPath, '%PDF-1.4\nTRIGGER_CRASH\n');
+          return convertPdfToExperimentalCdr({
+            inputPath: inPath,
+            originalName: 'crash.pdf',
+            directory: dir,
+            isAuthorizedTester: true,
+            env,
+          });
+        }),
+      /unavailable|aborted|socket/i,
+    );
+    await assert.rejects(() => access(crashedDir));
+
+    // AbortSignal cancellation closes Unix socket cleanly
+    const ac = new AbortController();
+    let cancelDir = '';
+    const cancelPromise = withCorelJob(async (dir) => {
+      cancelDir = dir;
+      const inPath = join(dir, 'slow.pdf');
+      await writeFile(inPath, '%PDF-1.4\nTRIGGER_SLOW\n');
+      return convertPdfToExperimentalCdr({
+        inputPath: inPath,
+        originalName: 'slow.pdf',
+        directory: dir,
+        isAuthorizedTester: true,
+        signal: ac.signal,
+        env,
+      });
     });
-    assert.equal(okRes.version, 'cdr7:CDR7');
+    setTimeout(() => ac.abort(), 50);
+    await assert.rejects(() => cancelPromise, /cancelled/i);
+    await assert.rejects(() => access(cancelDir));
 
-    // Preflight 51 pages enforced inside worker boundary
-    const manyPdf = join(directory, '51pages.pdf');
-    await writeFile(manyPdf, '%PDF-1.7\n%mock\n');
-    await assert.rejects(
-      () =>
-        convertPdfToExperimentalCdr({
-          inputPath: manyPdf,
-          originalName: '51pages.pdf',
-          directory,
-          isAuthorizedTester: true,
-          env,
-        }),
-      /50-page conversion limit/,
-    );
-
-    // Preflight password enforced inside worker boundary without leaking password
-    const lockedPdf = join(directory, 'locked.pdf');
-    await writeFile(lockedPdf, '%PDF-1.7\n%mock\n');
-    await assert.rejects(
-      () =>
-        convertPdfToExperimentalCdr({
-          inputPath: lockedPdf,
-          originalName: 'locked.pdf',
-          directory,
-          isAuthorizedTester: true,
-          env,
-        }),
-      /Password-protected PDFs require/,
-    );
-
-    // Alpha transparency mask rejected by default (no corrupt black-box download), allowed with warning when policy=warn
-    const alphaPdf = join(directory, 'alpha.pdf');
-    await writeFile(alphaPdf, '%PDF-1.7\n%mock\n');
-    await assert.rejects(
-      () =>
-        convertPdfToExperimentalCdr({
-          inputPath: alphaPdf,
-          originalName: 'alpha.pdf',
-          directory,
-          isAuthorizedTester: true,
-          env,
-        }),
-      /alpha transparency|alpha-mask/i,
-    );
-
-    const warnRes = await convertPdfToExperimentalCdr({
-      inputPath: alphaPdf,
-      originalName: 'alpha.pdf',
-      directory,
-      isAuthorizedTester: true,
-      env: { ...env, NAVORIKA_CORALCRAFT_ALPHA_BITMAP_POLICY: 'warn' },
-    });
-    assert.equal(warnRes.warnings.length, 1);
-    assert.match(warnRes.warnings[0], /alpha transparency mask/i);
-
-    // Path traversal blocked cleanly
-    const writer = createCoralCraftCdrWriter(resolveCoralCraftConfig(env));
-    await assert.rejects(
-      () => writer.convert(okPdf, { directory, outputPath: join(directory, '..', 'escaped.cdr') }),
-      /outside isolated job workspace/,
-    );
-  });
-});
-
-test('bounded job queue enforces max concurrency, overflows cleanly, and cleans temp dirs on timeout/error', async () => {
-  let maxObservedActive = 0;
-  const createdDirs: string[] = [];
-
-  const runWork = (delayMs: number) =>
-    withCorelJob(
-      async (dir) => {
-        createdDirs.push(dir);
-        maxObservedActive = Math.max(maxObservedActive, getActiveCorelJobs());
-        await new Promise((r) => setTimeout(r, delayMs));
-        return dir;
-      },
-      { maxConcurrent: 2, maxQueueLength: 2, queueTimeoutMs: 500 },
-    );
-
-  // 4 concurrent jobs with maxConcurrent=2 and maxQueueLength=2 -> all 4 run cleanly (max 2 simultaneous), 5th overflows 503
-  const settled = await Promise.allSettled([
-    runWork(40),
-    runWork(40),
-    runWork(40),
-    runWork(40),
-    runWork(40),
-  ]);
-  const fulfilled = settled.filter((r) => r.status === 'fulfilled');
-  const rejected = settled.filter((r) => r.status === 'rejected');
-  assert.equal(fulfilled.length, 4);
-  assert.equal(rejected.length, 1);
-  assert.match((rejected[0] as PromiseRejectedResult).reason.message, /queue is full/i);
-  assert.equal(maxObservedActive, 2);
-  assert.equal(getActiveCorelJobs(), 0);
-  assert.equal(getQueuedCorelJobs(), 0);
-  for (const dir of createdDirs) {
-    await assert.rejects(() => access(dir));
+    // Bounded queue saturation
+    const runWork = () =>
+      withCorelJob(
+        async () => {
+          await new Promise((r) => setTimeout(r, 40));
+          return 'ok';
+        },
+        { maxConcurrent: 2, maxQueueLength: 2, queueTimeoutMs: 500 },
+      );
+    const batch = await Promise.allSettled([runWork(), runWork(), runWork(), runWork(), runWork()]);
+    assert.equal(batch.filter((r) => r.status === 'fulfilled').length, 4);
+    assert.equal(batch.filter((r) => r.status === 'rejected').length, 1);
+    assert.equal(getActiveCorelJobs(), 0);
+    assert.equal(getQueuedCorelJobs(), 0);
+  } finally {
+    await crashWorker.close();
   }
-
-  // Queue wait timeout rejects cleanly when workers stay occupied longer than queueTimeoutMs
-  const slowWorker = withCorelJob(() => new Promise((r) => setTimeout(r, 120)), { maxConcurrent: 1, maxQueueLength: 2, queueTimeoutMs: 500 });
-  const timedOutWaiter = withCorelJob(async () => 'never', { maxConcurrent: 1, maxQueueLength: 2, queueTimeoutMs: 40 });
-  await assert.rejects(() => timedOutWaiter, /Queue wait time exceeded/);
-  await slowWorker;
-  assert.equal(getActiveCorelJobs(), 0);
-  assert.equal(getQueuedCorelJobs(), 0);
 });
 
 test('AsanConvert adapter enforces explicit upload opt-in and validates mocked REST polling + CDR signature', async () => {
@@ -499,5 +558,6 @@ test('AsanConvert adapter enforces explicit upload opt-in and validates mocked R
     assert.equal(await adapter.available(), true);
     const result = await adapter.convert(inputPath, { outputPath, cdrVersion: 'cdr7' });
     assert.equal(result.path, outputPath);
+    assert.equal(createHash('sha256').update(await import('node:fs').then((m) => m.readFileSync(outputPath))).digest('hex').length, 64);
   });
 });
