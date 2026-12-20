@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Code2, Layers, Sparkles, Type } from 'lucide-react';
+import { ArrowRight, Code2, Layers } from 'lucide-react';
 import ExpansionToolPage from '@/components/tools/ExpansionToolPage';
 import CssFlexboxGenerator from '@/components/tools/CssFlexboxGenerator';
 
@@ -22,25 +22,11 @@ export default function CssFlexboxGeneratorPage() {
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
             <span className="text-[var(--muted-foreground)]">Pair with:</span>
             <Link
-              href="/tools/css-clamp-font-generator"
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-[var(--foreground)] transition-colors hover:border-indigo-500 hover:text-indigo-600"
-            >
-              <Type className="size-3 text-indigo-500" />
-              <span>Fluid Typography</span>
-            </Link>
-            <Link
               href="/tools/aspect-ratio-padding-calculator"
               className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-[var(--foreground)] transition-colors hover:border-indigo-500 hover:text-indigo-600"
             >
               <Layers className="size-3 text-indigo-500" />
               <span>Aspect Ratio</span>
-            </Link>
-            <Link
-              href="/tools/css-gradient-generator"
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-[var(--foreground)] transition-colors hover:border-indigo-500 hover:text-indigo-600"
-            >
-              <Sparkles className="size-3 text-indigo-500" />
-              <span>CSS Gradients</span>
             </Link>
             <Link
               href="/tools/psd-to-html"

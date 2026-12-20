@@ -70,6 +70,15 @@ function renderMathToHtml(tex: string, displayMode: boolean): string {
   }
 }
 
+// Older articles use separate names for formats handled by one converter.
+const toolAliases: Record<string, string> = {
+  '/tools/base64-encode': '/tools/base64-encoder',
+  '/tools/base64-decode': '/tools/base64-encoder',
+  '/tools/png-to-pdf-converter': '/tools/image-to-pdf',
+  '/tools/png-to-webp-converter': '/tools/convert-png-to-webp',
+  '/tools/image-resizer': '/tools/resize-image',
+};
+
 function renderInlineText(text: string): React.ReactNode {
   if (!text) return null;
 
@@ -133,7 +142,11 @@ function renderInlineText(text: string): React.ReactNode {
       if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
         const match = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
         if (match) {
-          const [, label, href] = match;
+          const [, label, target] = match;
+          const href = Object.hasOwn(toolAliases, target) ? toolAliases[target] : target;
+          if (href.startsWith('/tools/') && !getToolIndexability(href.split(/[?#]/)[0].slice(7)).inSitemap) {
+            return <span key={key}>{parseProtectedString(label, `${key}-l`)}</span>;
+          }
           const isExternal = /^https?:\/\//i.test(href);
           return isExternal ? (
             <a
