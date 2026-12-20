@@ -10,26 +10,26 @@ import { toolUx } from '@/data/toolUx';
 import { buildWorkflowItems } from '@/lib/toolWorkflow';
 import SafeAdSlot from '@/components/seo/SafeAdSlot';
 import { languageNames } from '@/lib/i18n/config';
-import { getProtectedLocalizedLocalesForTool, getToolIndexability } from '@/lib/seo/indexability';
+import { getGuideIndexability, getRouteIndexability, getProtectedLocalizedLocalesForTool, getToolIndexability } from '@/lib/seo/indexability';
 
 export default function ToolPageContent({ tool, supplementalOnly = false }: { tool: ToolContent; supplementalOnly?: boolean }) {
+  const currentIndexable = getToolIndexability(tool.slug).inSitemap;
   const guides = [...new Set(tool.relatedGuides)].flatMap((slug) => {
     const guide = guidesMetadata.find((item) => item.slug === slug);
-    return guide ? [guide] : [];
+    return guide && (!currentIndexable || getGuideIndexability(slug).inSitemap) ? [guide] : [];
   });
   const cluster = getClusterForTool(tool.slug);
-  const toolkits = getToolkitsForTool(tool.slug);
+  const toolkits = getToolkitsForTool(tool.slug).filter((item) => !currentIndexable || getRouteIndexability(`/toolkits/${item.slug}`).inSitemap);
   const protectedLocales = getProtectedLocalizedLocalesForTool(tool.slug);
-  const currentIndexable = getToolIndexability(tool.slug).indexable;
   const useWithTools = buildWorkflowItems(
     tool.slug,
     complementaryTools[tool.slug] ?? [],
-    tools.filter(({ slug }) => !toolsUnderReview.has(slug)),
+    tools.filter(({ slug }) => !toolsUnderReview.has(slug) && (!currentIndexable || getToolIndexability(slug).inSitemap)),
     toolUx[tool.slug]?.workflowLabels,
   );
   const workflowSlugs = new Set(useWithTools.map(({ slug }) => slug));
   const relatedTools = getRelatedTools(tool.slug, 10, tool.relatedTools.map(({ slug }) => slug))
-    .filter(({ slug }) => slug !== tool.slug && !workflowSlugs.has(slug) && !toolsUnderReview.has(slug) && (!currentIndexable || getToolIndexability(slug).indexable))
+    .filter(({ slug }) => slug !== tool.slug && !workflowSlugs.has(slug) && !toolsUnderReview.has(slug) && (!currentIndexable || getToolIndexability(slug).inSitemap))
     .slice(0, 6);
 
   return (

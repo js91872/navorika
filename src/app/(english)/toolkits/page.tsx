@@ -1,3 +1,4 @@
+import { getToolIndexability, getRouteIndexability } from '@/lib/seo/indexability';
 import PageHelp from '@/components/seo/PageHelp';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -7,7 +8,7 @@ import { toolsUnderReview } from '@/lib/seo/toolReview';
 
 export const metadata: Metadata = {
   title: 'Free Tool Collections for Common Tasks',
-  description: 'Browse related Navorika tools grouped by common tasks such as home projects, money planning, documents, images, and web work.',
+  description: 'Browse related Navorika tools grouped by common tasks such as workshop estimates, documents, images, and web work.',
   alternates: { canonical: 'https://navorika.com/toolkits' },
 };
 
@@ -27,8 +28,8 @@ export default function ToolkitsPage() {
       </header>
 
       <section className="mx-auto grid max-w-5xl gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-12" aria-label="Available toolkits">
-        {toolkits.map((toolkit) => {
-          const count = getToolkitToolSlugs(toolkit).filter((slug) => !toolsUnderReview.has(slug)).length;
+        {toolkits.filter(({ slug }) => getRouteIndexability(`/toolkits/${slug}`).inSitemap).map((toolkit) => {
+          const count = getToolkitToolSlugs(toolkit).filter((slug) => !toolsUnderReview.has(slug) && getToolIndexability(slug).inSitemap).length;
           return (
             <Link
               key={toolkit.slug}

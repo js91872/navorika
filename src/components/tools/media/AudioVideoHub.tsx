@@ -1,3 +1,4 @@
+import { getToolIndexability } from '@/lib/seo/indexability';
 import Link from 'next/link';
 import { ArrowRight, ShieldCheck, Cpu, Sparkles } from 'lucide-react';
 import { tools } from '@/data/registry';
@@ -44,6 +45,10 @@ const sections: HubSection[] = [
 ];
 
 export default function AudioVideoHub() {
+  const visibleSections = sections.map((section) => ({
+    ...section,
+    slugs: section.slugs.filter((slug) => getToolIndexability(slug).inSitemap),
+  })).filter((section) => section.slugs.length > 0);
   return (
     <div className="mx-auto max-w-6xl space-y-12">
       {/* Privacy & Architecture Callout */}
@@ -93,7 +98,7 @@ export default function AudioVideoHub() {
       </div>
 
       {/* Sections & Tool Cards */}
-      {sections.map((section) => (
+      {visibleSections.map((section) => (
         <section key={section.title} className="space-y-4">
           <div>
             <h2 className="text-2xl font-black text-slate-900 dark:text-white">

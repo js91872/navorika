@@ -26,7 +26,8 @@ export const metadata: Metadata = {
 };
 
 export default function HomePage() {
-  const activeTools = tools.filter((tool) => !toolsUnderReview.has(tool.slug));
+  const activeTools = tools.filter((tool) => !toolsUnderReview.has(tool.slug))
+    .filter((tool) => getToolIndexability(tool.slug).inSitemap);
   const displayCount = `${activeTools.length}`;
 
   const popularSlugs = [
@@ -107,7 +108,7 @@ export default function HomePage() {
     },
     {
       q: 'Are all tools free without signup?',
-      a: `Yes. All ${displayCount} active Navorika utilities remain accessible directly in your browser with no account, watermark, or subscription required.`,
+      a: `Yes. All ${displayCount} tools in the directory remain accessible directly in your browser with no account, watermark, or subscription required.`,
     },
   ];
 
@@ -227,7 +228,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Core Categories Grid + Secondary Access */}
+      {/* Core Categories Grid */}
       <section className="max-w-6xl mx-auto px-4 mb-14" aria-labelledby="categories-heading">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <div>
@@ -267,7 +268,7 @@ export default function HomePage() {
             href="/tools"
             className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#5b5b63] dark:text-[#a1a1aa] hover:text-[#e5322d] transition-colors"
           >
-            <span>Need one of Navorika&apos;s {displayCount} legacy calculators or secondary utilities? Browse the full tools directory →</span>
+            <span>Browse all {displayCount} tools →</span>
           </Link>
         </div>
       </section>

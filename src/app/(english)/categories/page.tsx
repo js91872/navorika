@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Grid3x3, ArrowRight } from 'lucide-react';
 import { categories, tools } from '@/data/registry';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
-import { getRouteIndexability } from '@/lib/seo/indexability';
+import { getRouteIndexability, getToolIndexability } from '@/lib/seo/indexability';
 
 export const metadata: Metadata = {
   title: 'Tool Categories – CAD, CorelDRAW, PDF, Image & Developer Tools',
@@ -13,9 +13,9 @@ export const metadata: Metadata = {
 };
 
 export default function CategoriesPage() {
-  const activeTools = tools.filter((tool) => !toolsUnderReview.has(tool.slug));
-  const coreCategories = categories.filter((c) => getRouteIndexability(`/categories/${c.slug}`).indexable);
-  const secondaryCategories = categories.filter((c) => !getRouteIndexability(`/categories/${c.slug}`).indexable);
+  const activeTools = tools.filter((tool) => !toolsUnderReview.has(tool.slug))
+    .filter((tool) => getToolIndexability(tool.slug).inSitemap);
+  const coreCategories = categories.filter((c) => getRouteIndexability(`/categories/${c.slug}`).inSitemap);
   return (
     <div className="pb-16 pt-8 text-[#18181b] dark:text-[#f4f4f5]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -30,7 +30,7 @@ export default function CategoriesPage() {
                 Tool Categories
               </h1>
               <p className="text-[#5b5b63] dark:text-[#a1a1aa] text-sm mt-0.5">
-                {categories.length} categories · {activeTools.length} free online tools
+                {coreCategories.length} categories · {activeTools.length} free online tools
               </p>
             </div>
           </div>
@@ -98,35 +98,6 @@ export default function CategoriesPage() {
           })}
         </div>
 
-        {/* Secondary Archive Categories */}
-        {secondaryCategories.length > 0 && (
-          <section className="mt-10 rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-5 sm:p-6">
-            <h2 className="text-base font-bold text-[#18181b] dark:text-white mb-2">
-              Additional Calculator Directories
-            </h2>
-            <p className="text-xs text-[#5b5b63] dark:text-[#a1a1aa] mb-4">
-              Legacy finance, health, and everyday calculators remain available via direct links and the full tools directory.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {secondaryCategories.map((category) => (
-                <Link
-                  key={category.slug}
-                  href={`/categories/${category.slug}`}
-                  className="rounded-lg border border-[#e4e4e8] dark:border-[#27272a] bg-[#f7f7f8] dark:bg-[#202023] px-3.5 py-2 text-xs font-semibold text-[#18181b] dark:text-white hover:border-[#e5322d] hover:text-[#e5322d] transition-colors"
-                >
-                  {category.name}
-                </Link>
-              ))}
-              <Link
-                href="/tools"
-                className="rounded-lg border border-[#e4e4e8] dark:border-[#27272a] bg-[#f7f7f8] dark:bg-[#202023] px-3.5 py-2 text-xs font-semibold text-[#e5322d] hover:border-[#e5322d] transition-colors"
-              >
-                Full Tools Directory →
-              </Link>
-            </div>
-          </section>
-        )}
-
         {/* Information Callout */}
         <section className="mt-12 rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-6 sm:p-8 shadow-xs">
           <h2 className="text-xl font-bold text-[#18181b] dark:text-white mb-2">
@@ -134,7 +105,7 @@ export default function CategoriesPage() {
           </h2>
           <div className="grid gap-4 text-sm leading-relaxed text-[#5b5b63] dark:text-[#a1a1aa] md:grid-cols-2">
             <p>
-              Use PDF and image tools for daily document and image tasks such as compressing, resizing, converting, and merging. Construction and everyday calculators help calculate material takeoffs, financial estimates, health screening formulas, and unit conversions.
+              Use PDF and image tools for daily document and image tasks such as compressing, resizing, converting, and merging. For workshop projects, check cutting allowances and beam deflection before choosing dimensions.
             </p>
             <p>
               Developer tools process JSON, YAML, Base64, regular expressions, and tokens locally in your browser. Choose any category above to see the complete list of tools, related workflow toolkits, and helpful guides.

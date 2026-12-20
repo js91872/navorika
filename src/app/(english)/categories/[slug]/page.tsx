@@ -1,3 +1,4 @@
+import { getRouteIndexability, getToolIndexability, getGuideIndexability } from '@/lib/seo/indexability';
 import PageHelp from '@/components/seo/PageHelp';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -82,12 +83,13 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   const category = categories.find((item) => item.slug === slug);
   if (!category) notFound();
 
-  const categoryTools = tools.filter((tool) => tool.category === slug && !toolsUnderReview.has(tool.slug));
+  const focused = getRouteIndexability(`/categories/${slug}`).inSitemap;
+  const categoryTools = tools.filter((tool) => tool.category === slug && !toolsUnderReview.has(tool.slug) && (!focused || getToolIndexability(tool.slug).inSitemap));
   const categoryClusters = getClustersForCategory(slug)
     .map((cluster) => ({ ...cluster, tools: categoryTools.filter((tool) => cluster.toolSlugs.includes(tool.slug)) }))
     .filter((cluster) => cluster.tools.length > 0);
-  const categoryToolkits = getToolkitsForCategory(slug);
-  const relatedGuides = guidesMetadata.filter((guide) => guide.category === guideCategory[slug]).slice(0, 4);
+  const categoryToolkits = getToolkitsForCategory(slug).filter((item) => !focused || getRouteIndexability(`/toolkits/${item.slug}`).inSitemap);
+  const relatedGuides = guidesMetadata.filter((guide) => guide.category === guideCategory[slug] && (!focused || getGuideIndexability(guide.slug).inSitemap)).slice(0, 4);
   const url = `${baseUrl}/categories/${slug}`;
   const jsonLd = {
     '@context': 'https://schema.org',

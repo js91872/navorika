@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { languageNames, locales, type Language } from '@/lib/i18n/config';
-import { ArrowLeft, ArrowRight, BookOpen, Calendar, Clock, ListOrdered, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { languageNames, type Language } from '@/lib/i18n/config';
+import { ArrowLeft, ArrowRight, Calendar, Clock, ListOrdered, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { tools, type RegisteredTool } from '@/data/registry';
 import { getGuideContent } from '@/lib/guideContent';
 import { getGuideTools } from '@/lib/guideTools';
@@ -11,7 +11,7 @@ import { getGuideMetadata, guidesMetadata } from '@/lib/guidesMetadata';
 import { getGuideSources } from '@/lib/guideSources';
 import { guideRelations } from '@/lib/guideRelations';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
-import { getGuideIndexability, getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
+import { getToolIndexability, getGuideIndexability, getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
 import { getToolIcon } from '@/lib/toolIcons';
 import katex from 'katex';
 import ICloudStoragePlanner from '@/components/guides/ICloudStoragePlanner';
@@ -456,14 +456,15 @@ export default async function GuidePage({ params }: Props) {
   const content = getGuideContent(slug);
   if (!guide || !content) notFound();
 
-  const relatedTools = getGuideTools(slug).map((toolSlug) => tools.find((tool) => tool.slug === toolSlug)).filter((tool): tool is RegisteredTool => Boolean(tool && !toolsUnderReview.has(tool.slug)));
+  const focused = getGuideIndexability(slug).inSitemap;
+  const relatedTools = getGuideTools(slug).map((toolSlug) => tools.find((tool) => tool.slug === toolSlug)).filter((tool): tool is RegisteredTool => Boolean(tool && !toolsUnderReview.has(tool.slug) && (!focused || getToolIndexability(tool.slug).inSitemap)));
   const curatedRelatedGuides = (guideRelations[slug] ?? []).flatMap((relatedSlug) => {
-    const item = guidesMetadata.find((candidate) => candidate.slug === relatedSlug);
+    const item = guidesMetadata.find((candidate) => candidate.slug === relatedSlug && (!focused || getGuideIndexability(relatedSlug).inSitemap));
     return item ? [item] : [];
   });
   const relatedGuides = curatedRelatedGuides.length > 0
     ? curatedRelatedGuides.slice(0, 3)
-    : guidesMetadata.filter((item) => item.category === guide.category && item.slug !== slug).slice(0, 3);
+    : guidesMetadata.filter((item) => item.category === guide.category && item.slug !== slug && (!focused || getGuideIndexability(item.slug).inSitemap)).slice(0, 3);
   const sources = getGuideSources(slug);
   const url = `${baseUrl}/guides/${slug}`;
   const jsonLd = {
