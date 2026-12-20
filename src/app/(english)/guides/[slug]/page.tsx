@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { languageNames, type Language } from '@/lib/i18n/config';
+import { languageNames, locales } from '@/lib/i18n/config';
 import { ArrowLeft, ArrowRight, Calendar, Clock, ListOrdered, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { tools, type RegisteredTool } from '@/data/registry';
 import { getGuideContent } from '@/lib/guideContent';
@@ -11,7 +11,7 @@ import { getGuideMetadata, guidesMetadata } from '@/lib/guidesMetadata';
 import { getGuideSources } from '@/lib/guideSources';
 import { guideRelations } from '@/lib/guideRelations';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
-import { getToolIndexability, getGuideIndexability, getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
+import { getRouteIndexability, getToolIndexability, getGuideIndexability, getIndexablePublicPageAlternates } from '@/lib/seo/indexability';
 import { getToolIcon } from '@/lib/toolIcons';
 import katex from 'katex';
 import ICloudStoragePlanner from '@/components/guides/ICloudStoragePlanner';
@@ -469,6 +469,9 @@ export default async function GuidePage({ params }: Props) {
   const content = getGuideContent(slug);
   if (!guide || !content) notFound();
 
+  const translations = slug === 'webp-to-png-guide'
+    ? locales.filter((locale) => getRouteIndexability(`/${locale}/guides/${slug}`).inSitemap)
+    : [];
   const focused = getGuideIndexability(slug).inSitemap;
   const relatedTools = getGuideTools(slug).map((toolSlug) => tools.find((tool) => tool.slug === toolSlug)).filter((tool): tool is RegisteredTool => Boolean(tool && !toolsUnderReview.has(tool.slug) && (!focused || getToolIndexability(tool.slug).inSitemap)));
   const curatedRelatedGuides = (guideRelations[slug] ?? []).flatMap((relatedSlug) => {
@@ -708,11 +711,11 @@ export default async function GuidePage({ params }: Props) {
           <p className="mt-4 text-xs text-[#5b5b63] dark:text-[#a1a1aa] leading-relaxed">Sources support the general explanations above. Rules, rates, standards, and professional guidance may change; verify the current source before acting.</p>
         </section>
 
-        {slug === 'webp-to-png-guide' && (
+        {translations.length > 0 && (
           <section className="mx-auto mt-12 max-w-5xl border-t border-[#e4e4e8] dark:border-[#27272a] pt-8" aria-labelledby="guide-languages-heading">
             <h2 id="guide-languages-heading" className="text-xl font-bold text-[#18181b] dark:text-white">Read this guide in another language</h2>
             <ul className="mt-4 flex flex-wrap gap-2">
-              {(['fr', 'it', 'pt', 'es', 'ar', 'ru', 'de'] as Language[]).map((language) => (
+              {translations.map((language) => (
                 <li key={language}>
                   <Link href={`/${language}/guides/webp-to-png-guide`} hrefLang={language} lang={language}
                     className="inline-flex rounded-full border border-[#e4e4e8] dark:border-[#27272a] px-3 py-1.5 text-sm hover:border-[#e5322d]">
