@@ -13,11 +13,8 @@ import {
   ImageIcon,
   Info,
   Loader2,
-  Maximize2,
-  RefreshCw,
   RotateCcw,
   ShieldCheck,
-  Sliders,
   Sparkles,
   Upload,
   X,
@@ -290,39 +287,13 @@ export default function HtmlToImageConverterTool({
         </p>
       </div>
 
-      {/* Cluster Navigation Pill Selector */}
-      <div className="mb-8 flex flex-wrap items-center justify-center gap-2">
-        <Link
-          href="/tools/html-to-image"
-          className={`px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition ${
-            currentSlug === 'html-to-image'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-          }`}
-        >
-          HTML to Image (Pillar)
-        </Link>
-        <Link
-          href="/tools/html-to-jpg-converter"
-          className={`px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition ${
-            currentSlug === 'html-to-jpg-converter'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-          }`}
-        >
-          HTML to JPG Converter
-        </Link>
-        <Link
-          href="/tools/html-to-png-converter"
-          className={`px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition ${
-            currentSlug === 'html-to-png-converter'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-          }`}
-        >
-          HTML to PNG Converter
-        </Link>
-      </div>
+      {currentSlug !== 'html-to-image' && (
+        <div className="mb-8 text-center">
+          <Link href="/tools/html-to-image" className="font-semibold text-indigo-600 hover:underline">
+            Choose an output format in HTML to Image
+          </Link>
+        </div>
+      )}
 
       {/* Main Studio Card */}
       <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden mb-12">
@@ -799,7 +770,7 @@ export default function HtmlToImageConverterTool({
           </div>
           <div className="space-y-2">
             <p>
-              <strong className="text-slate-900 dark:text-slate-200">External Network Requests Blocked:</strong> To protect your privacy and ensure deterministic offline rendering, third-party network requests (remote HTTP/HTTPS images, CSS @import, and remote web fonts) are blocked by default. Use embedded Base64 data URLs (&lt;img src="data:image/..."&gt;) and local system fonts.
+              <strong className="text-slate-900 dark:text-slate-200">External Network Requests Blocked:</strong> To protect your privacy and ensure deterministic offline rendering, third-party network requests (remote HTTP/HTTPS images, CSS @import, and remote web fonts) are blocked by default. Use embedded Base64 data URLs (&lt;img src=&quot;data:image/...&quot;&gt;) and local system fonts.
             </p>
             <p>
               <strong className="text-slate-900 dark:text-slate-200">Format Selection:</strong> PNG preserves alpha channel transparency and offers pixel-crisp vector typography; JPG flattens transparent areas onto a clean white background with adjustable lossy compression.

@@ -56,6 +56,9 @@ export default async function LocalizedToolPage({ params }: Props) {
   const tool = d.tools[slug];
   const richTool = tool as typeof tool & LocalizedToolCopy;
   const hasRichCopy = hasIndexableLocalizedToolCopy(tool);
+  const related = getLocalizedToolIndexability(locale, slug).inSitemap
+    ? translatedTools.filter((item) => item !== slug && getLocalizedToolIndexability(locale, item).inSitemap)
+    : relatedToolSlugs(slug);
   const protectedLocales = getProtectedLocalizedLocalesForTool(slug);
   const url = `https://navorika.com${localizedPath(locale, slug)}`;
   const schema = {
@@ -184,12 +187,11 @@ export default async function LocalizedToolPage({ params }: Props) {
         </section>
       )}
 
-      {/* Related Tools */}
+      {related.length > 0 && (
       <section className="mt-10">
         <h2 className="text-xl font-bold mb-4">{d.ui.related}</h2>
         <div className="flex flex-wrap gap-2.5">
-          {relatedToolSlugs(slug)
-            .map((item) => (
+          {related.map((item) => (
               <Link
                 key={item}
                 href={localizedPath(locale, item)}
@@ -200,6 +202,7 @@ export default async function LocalizedToolPage({ params }: Props) {
             ))}
         </div>
       </section>
+      )}
     </>
   );
 }

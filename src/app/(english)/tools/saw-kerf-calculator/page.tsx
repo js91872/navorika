@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import SawKerfCalculator from '@/components/tools/SawKerfCalculator';
 
 const faqs = [
@@ -89,21 +89,6 @@ export default function SawKerfPage() {
               For multiple equal pieces, material usage is approximately:
               number of pieces × piece width + number of cuts × kerf.
             </p>
-          </section>
-
-          <section>
-            <h2 className="text-2xl font-bold text-[var(--foreground)]">
-              Related Woodworking Calculators
-            </h2>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Link
-                href="/tools/board-foot-calculator"
-                className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm font-semibold text-[var(--foreground)]"
-              >
-                Board Foot Calculator
-                <ArrowUpRight className="size-4" />
-              </Link>
-            </div>
           </section>
 
           <section>

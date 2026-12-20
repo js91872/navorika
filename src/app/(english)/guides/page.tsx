@@ -1,3 +1,4 @@
+import { getGuideIndexability } from '@/lib/seo/indexability';
 import PageHelp from '@/components/seo/PageHelp';
 import type { Metadata } from 'next';
 import Image from 'next/image';
@@ -7,9 +8,9 @@ import { Calendar, Clock, User, ArrowRight } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'How-To Guides for Calculators & Online Tools',
-  description: 'Step-by-step guides for calculators, PDF files, images, construction and home projects, money, health, and common digital tasks.',
+  description: 'Step-by-step guides for CAD conversion, print preparation, PDFs, images and development.',
   alternates: { canonical: 'https://navorika.com/guides' },
-  openGraph: { type: 'website', url: 'https://navorika.com/guides', title: 'Navorika How-To Guides', description: 'Step-by-step guides, examples, FAQs, and related tools for everyday calculations and digital tasks.', siteName: 'Navorika' },
+  openGraph: { type: 'website', url: 'https://navorika.com/guides', title: 'Navorika How-To Guides', description: 'Step-by-step guides, examples, FAQs, and related tools for file conversion and print preparation.', siteName: 'Navorika' },
 };
 
 const standaloneGuides = [
@@ -83,9 +84,11 @@ const standaloneGuides = [
 ];
 
 export default function GuidesPage() {
+  const visibleStandalone = standaloneGuides.filter(({ slug }) => getGuideIndexability(slug).inSitemap);
+  const visibleGuides = guidesMetadata.filter(({ slug }) => getGuideIndexability(slug).inSitemap);
   const allGuidesForSchema = [
-    ...standaloneGuides.map((g) => ({ title: g.title, slug: g.slug })),
-    ...guidesMetadata.map((g) => ({ title: g.title, slug: g.slug })),
+    ...visibleStandalone.map((g) => ({ title: g.title, slug: g.slug })),
+    ...visibleGuides.map((g) => ({ title: g.title, slug: g.slug })),
   ];
   const itemList = {
     '@context': 'https://schema.org',
@@ -108,20 +111,20 @@ export default function GuidesPage() {
           </div>
           <h1 className="text-3xl sm:text-4xl font-black text-[#18181b] dark:text-white tracking-tight">Guides & Articles</h1>
           <p className="text-[#5b5b63] dark:text-[#a1a1aa] text-base sm:text-lg mt-2 max-w-2xl">
-            Step-by-step instructions, worked examples, and practical tips for everyday calculations and digital tasks.
+            Step-by-step instructions, worked examples, and practical tips for file conversion and print preparation.
           </p>
         </div>
 
         <section className="mb-10 rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-6 shadow-xs">
           <h2 className="text-xl font-bold text-[#18181b] dark:text-white">What these guides cover</h2>
           <div className="mt-3 grid gap-4 text-sm leading-relaxed text-[#5b5b63] dark:text-[#a1a1aa] md:grid-cols-2">
-            <p>These articles explain common tasks in plain English: using specialized calculators, managing PDF and image files, estimating construction materials, understanding financial metrics, and solving everyday computer tasks.</p>
-            <p>Every guide includes step-by-step steps, practical examples, formulas, common limitations, and direct links to the relevant free tools.</p>
+            <p>Learn how to prepare files for CAD, convert vector artwork and check dimensions before printing.</p>
+            <p>Follow worked examples to select a file format, adjust export settings and verify the result.</p>
           </div>
         </section>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {standaloneGuides.map((guide) => (
+          {visibleStandalone.map((guide) => (
             <Link
               key={guide.slug}
               href={`/guides/${guide.slug}`}
@@ -160,7 +163,7 @@ export default function GuidesPage() {
               </div>
             </Link>
           ))}
-          {guidesMetadata.map((guide) => (
+          {visibleGuides.map((guide) => (
             <Link
               key={guide.slug}
               href={`/guides/${guide.slug}`}

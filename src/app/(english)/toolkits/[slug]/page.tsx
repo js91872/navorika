@@ -8,7 +8,7 @@ import { getToolkitToolSlugs, toolkits } from '@/data/taxonomy';
 import { guidesMetadata } from '@/lib/guidesMetadata';
 import { toolsUnderReview } from '@/lib/seo/toolReview';
 import { getToolIcon } from '@/lib/toolIcons';
-import { getRouteIndexability } from '@/lib/seo/indexability';
+import { getRouteIndexability, getToolIndexability, getGuideIndexability } from '@/lib/seo/indexability';
 
 const baseUrl = 'https://navorika.com';
 type Props = { params: Promise<{ slug: string }> };
@@ -35,14 +35,15 @@ export default async function ToolkitPage({ params }: Props) {
   const { slug } = await params;
   const toolkit = toolkits.find((item) => item.slug === slug);
   if (!toolkit) notFound();
-  const visibleSlugs = getToolkitToolSlugs(toolkit).filter((slug) => !toolsUnderReview.has(slug));
+  const focused = getRouteIndexability(`/toolkits/${slug}`).inSitemap;
+  const visibleSlugs = getToolkitToolSlugs(toolkit).filter((slug) => !toolsUnderReview.has(slug) && (!focused || getToolIndexability(slug).inSitemap));
   const toolkitTools = visibleSlugs.flatMap((slug) => {
     const tool = tools.find((item) => item.slug === slug);
     return tool ? [tool] : [];
   });
   const guides = toolkit.guideSlugs.flatMap((slug) => {
     const guide = guidesMetadata.find((item) => item.slug === slug);
-    return guide ? [guide] : [];
+    return guide && (!focused || getGuideIndexability(slug).inSitemap) ? [guide] : [];
   });
   const url = `${baseUrl}/toolkits/${toolkit.slug}`;
   const graph: Record<string, unknown>[] = [
