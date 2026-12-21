@@ -980,7 +980,7 @@ function LocalizedCorelServerTool({
             <span>{ui.nativeNoticeTitle}</span>
           </div>
           <p className="leading-relaxed">{config.kind === 'pdf-to-corel' && locale === 'ru' ? 'Здесь доступны PDF, SVG и EPS. Для CDR7 откройте английскую версию и проверьте доступные форматы.' : config.kind === 'pdf-to-corel' && locale === 'pt' ? 'Esta versão oferece PDF, SVG e EPS. Verifique a disponibilidade de CDR7 na versão em inglês.' : ui.nativeNoticeDesc}
-          {config.kind === 'pdf-to-corel' && <a className="block underline" href="/tools/pdf-to-cdr-converter">CDR7 · English</a>}</p>
+          {config.kind === 'pdf-to-corel' && <a className="block underline" href="/tools/pdf-to-cdr-converter">CDR7 · {d.ui.englishName}</a>}</p>
         </div>
       )}
       </div>
