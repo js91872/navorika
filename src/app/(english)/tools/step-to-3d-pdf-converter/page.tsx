@@ -4,7 +4,7 @@ import StepTo3dPdfTool from '@/components/tools/cad/StepTo3dPdfTool';
 
 export default function Page() {
   return (
-    <ExpansionToolPage
+    <ExpansionToolPage contextSlug="step-to-3d-pdf-converter"
       category="developer-tools"
       eyebrow="CAD & 3D Engineering"
       title="Free STEP to 3D PDF Converter Online"

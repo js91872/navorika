@@ -176,7 +176,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       return {
         valid: true,
         detectedFormat: 'JPEG',
-        colorMode: 'CMYK',
+        colorMode: isCmyk ? 'CMYK' : 'Not determinable from header',
         channels: 4,
         hasAlpha: false,
         hasEmbeddedIcc,
@@ -186,7 +186,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
           hasEmbeddedIcc ? ' with embedded ICC profile.' : '.'
         }`,
         limitations:
-          'Commercial CMYK JPEG. Web browsers typically display CMYK JPEGs with inverted or inaccurate colors because HTML standard requires RGB decoding. This file is intended for professional prepress workflows.',
+          'Four JPEG components suggest print separations. Check the source profile before proofing.',
       };
     }
 
@@ -250,7 +250,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     const bitDepth = bytes[24];
     const colorType = bytes[25];
 
-    // Scan for iCCP chunk (embedded profile)
+    let transparency = false;
     let hasEmbeddedIcc = false;
     let offset = 8;
     while (offset < bytes.length - 12) {
@@ -262,17 +262,20 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
         bytes[offset + 6],
         bytes[offset + 7]
       );
-      if (chunkName === 'iCCP') {
-        hasEmbeddedIcc = true;
-        break;
+      if (chunkName === 'iCCP') hasEmbeddedIcc = true;
+      if (chunkName === 'tRNS') {
+        transparency = colorType === 3
+          ? bytes.subarray(offset + 8, offset + 8 + chunkLen).some(v => v < 255)
+          : colorType === 0 || colorType === 2;
       }
+      if (chunkName === 'IDAT') break;
       if (chunkName === 'IEND') break;
       offset += 12 + chunkLen;
     }
 
     let mode: DetectedColorMode = 'RGB';
     let channels: number | null = 3;
-    let hasAlpha = false;
+    let hasAlpha = transparency;
 
     switch (colorType) {
       case 0:
@@ -345,13 +348,29 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     const numEntries = readU16(bytes, ifdOffset);
     let photometric: number | null = null;
     let samplesPerPixel: number | null = null;
+    let alpha = false;
+    let inkSet = 1;
+    let width: number | undefined;
+    let height: number | undefined;
     let hasEmbeddedIcc = false;
 
     let entryOffset = ifdOffset + 2;
-    for (let i = 0; i < numEntries && entryOffset < bytes.length - 12; i++) {
+    for (let i = 0; i < numEntries && entryOffset <= bytes.length - 12; i++) {
       const tag = readU16(bytes, entryOffset);
       const valOffset = entryOffset + 8;
 
+      const value = readU16(bytes, entryOffset + 2) === 3 ? readU16(bytes, valOffset) : readU32(bytes, valOffset);
+      if (tag === 256) width = value;
+      if (tag === 257) height = value;
+      if (tag === 332) inkSet = value;
+      if (tag === 338) {
+        const count = readU32(bytes, entryOffset + 4);
+        const start = count > 2 ? readU32(bytes, valOffset) : valOffset;
+        for (let j = 0; j < Math.min(count, 64) && start + 2*j + 1 < bytes.length; j++) {
+          const extra = readU16(bytes, start + 2*j);
+          if (extra === 1 || extra === 2) alpha = true;
+        }
+      }
       if (tag === 0x0106) {
         // PhotometricInterpretation
         photometric = readU16(bytes, valOffset);
@@ -368,7 +387,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     let colorMode: DetectedColorMode = 'RGB';
     let sourceDetails = '';
 
-    if (photometric === 5) {
+    if (photometric === 5 && inkSet === 1) {
       colorMode = 'CMYK';
       sourceDetails = 'TIFF PhotometricInterpretation tag 5 (Separated / CMYK). Native print separations.';
     } else if (photometric === 0 || photometric === 1) {
@@ -383,7 +402,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       colorMode = 'Indexed (Palette)';
       sourceDetails = 'TIFF PhotometricInterpretation tag 3 (Color map indexed palette).';
     } else {
-      colorMode = samplesPerPixel === 4 ? 'CMYK' : 'RGB';
+      colorMode = 'Not determinable from header';
       sourceDetails = `TIFF header: SamplesPerPixel = ${samplesPerPixel ?? 'unknown'}.`;
     }
 
@@ -391,14 +410,15 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       valid: true,
       detectedFormat: 'TIFF',
       colorMode,
-      channels: samplesPerPixel ?? (colorMode === 'CMYK' ? 4 : 3),
-      hasAlpha: samplesPerPixel === 4 && colorMode === 'RGB',
+      width, height,
+      channels: samplesPerPixel ?? (colorMode === 'CMYK' ? 4 : colorMode === 'RGB' ? 3 : photometric === null ? null : 1),
+      hasAlpha: alpha,
       hasEmbeddedIcc,
       sourceEncodingDetails: `${sourceDetails}${hasEmbeddedIcc ? ' Embedded ICC profile tag present.' : ''}`,
       limitations:
         colorMode === 'CMYK'
-          ? 'Native 4-channel CMYK TIFF. Ideal for commercial prepress and offset printing.'
-          : 'TIFF in RGB/Grayscale. Must be separated to CMYK before platemaking.',
+          ? 'CMYK separations detected. Verify the output profile and ink coverage with your printer.'
+          : 'Check the original file and printer requirements before choosing a conversion profile.',
     };
   }
 
@@ -416,6 +436,10 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     let hasAlpha = false;
     let hasEmbeddedIcc = false;
 
+    // Simple lossless WebP stores the alpha-used bit in the packed VP8L header.
+    if (bytes.length >= 25 && matchesBytes(bytes, 12, [86,80,56,76]) && bytes[20] === 47) {
+      hasAlpha = Boolean(bytes[24] & 0x10);
+    }
     // Check for VP8X chunk
     if (bytes.length >= 30 && matchesBytes(bytes, 12, [0x56, 0x50, 0x38, 0x58])) {
       const flags = bytes[20];
@@ -447,13 +471,30 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     (bytes[4] === 0x37 || bytes[4] === 0x39) &&
     bytes[5] === 0x61
   ) {
+    let pos = 13 + ((bytes[10] & 128) ? 6 << (bytes[10] & 7) : 0);
+    let transparent = false;
+    let profile = false;
+    while (pos < bytes.length) {
+      const block = bytes[pos++];
+      if (block === 0x21) {
+        const label = bytes[pos++];
+        if (label === 0xf9 && bytes[pos] === 4 && (bytes[pos+1] & 1)) transparent = true;
+        if (label === 0xff && String.fromCharCode(...bytes.subarray(pos+1,pos+12)) === 'ICCRGBG1012') profile = true;
+      } else if (block === 0x2c) {
+        const flags = bytes[pos+8];
+        pos += 10 + ((flags & 128) ? 6 << (flags & 7) : 0);
+      } else break;
+      while (pos < bytes.length && bytes[pos]) pos += 1 + bytes[pos];
+      pos++;
+    }
     return {
       valid: true,
       detectedFormat: 'GIF',
       colorMode: 'Indexed (Palette)',
       channels: 1,
-      hasAlpha: bytes[4] === 0x39, // GIF89a supports transparent index
-      hasEmbeddedIcc: false,
+      hasAlpha: transparent,
+      width: readUint16LE(bytes, 6), height: readUint16LE(bytes, 8),
+      hasEmbeddedIcc: profile,
       sourceEncodingDetails: `GIF${String.fromCharCode(bytes[4], bytes[5])} standard 8-bit indexed palette.`,
       limitations:
         'GIF uses an 8-bit indexed color palette (up to 256 colors). It does not support 24-bit RGB or commercial CMYK.',

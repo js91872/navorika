@@ -51,13 +51,13 @@ const sections: HubSection[] = [
       'Prepare PDF, Word, AI, EPS, SVG, PNG, and JPG files for CorelDRAW import, inspect legacy RIFF vs modern ZIP CDR containers, and export supported CDR artwork to open formats.',
     explanation: [
       'CorelDRAW (.cdr) files exist across two distinct container eras: legacy RIFF binary streams used by CorelDRAW 3 through X3, and ZIP-compressed XML/object packages introduced in X4 and used through modern CorelDRAW Graphics Suite releases.',
-      'Because no verified open-source native CDR writer exists for automated server pipelines, Navorika produces clean standards-compliant PDF, SVG, or EPS interchange files when converting into CorelDRAW, and uses sandboxed open-source import filters (libcdr / LibreOffice Draw) when inspecting or exporting supported CDR drawings.',
+      'For PDFs, choose native CDR7 when offered. For other sources, check the available import formats. Supported CDR drawings are rendered through LibreOffice for preview or export.',
     ],
     workflow:
       'Check unknown files with the CDR Version Checker first, preview supported drawings in the CDR Viewer, or prepare incoming client PDFs and logos with PDF to CDR and EPS to CDR before importing via File → Import in CorelDRAW.',
     tools: [
       { slug: 'coreldraw-tools', name: 'CorelDRAW Tools Directory', note: 'Overview of all 16 CDR import, export, and inspection utilities.' },
-      { slug: 'pdf-to-cdr-converter', name: 'PDF to CDR Converter', note: 'Prepare multi-page PDF or first-page SVG/EPS for CorelDRAW import.' },
+      { slug: 'pdf-to-cdr-converter', name: 'PDF to CDR Converter', note: 'Select CDR7 when available, or prepare files for import.' },
       { slug: 'cdr-version-converter', name: 'CDR Version Checker', note: 'Detect RIFF vs ZIP CDR container versions and plan compatibility.' },
       { slug: 'cdr-viewer', name: 'CDR Viewer', note: 'Inspect supported CDR artwork online as PDF, SVG, or PNG.' },
       { slug: 'word-to-cdr-converter', name: 'Word to CDR Converter', note: 'Convert DOC/DOCX layouts into importable PDF, SVG, or EPS.' },

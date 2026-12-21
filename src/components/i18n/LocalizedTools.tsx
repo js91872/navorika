@@ -138,7 +138,7 @@ function ColorTool({ d, locale }: { d: Dictionary; locale: Locale }) {
   const summary = result ? [
     [d.ui.format, result.detectedFormat], [d.ui.mode, result.colorMode === 'RGB' ? d.ui.rgbLabel : result.colorMode === 'CMYK' ? d.ui.cmykLabel : result.colorMode === 'Grayscale' ? d.ui.grayscale : result.colorMode === 'Indexed (Palette)' ? d.ui.palette : d.ui.unknown],
     [d.ui.channels, result.channels === null ? d.ui.unknown : new Intl.NumberFormat(locale).format(result.channels)],
-    [d.ui.alpha, result.hasAlpha ? d.ui.yes : d.ui.no], [d.ui.icc, result.hasEmbeddedIcc ? d.ui.yes : d.ui.no],
+    [d.ui.alpha, result.hasAlpha ? d.ui.yes : d.ui.unknown], [d.ui.icc, result.hasEmbeddedIcc ? d.ui.yes : d.ui.unknown],
   ] : [];
   return <section className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 sm:p-8">
     <label className="block cursor-pointer rounded-xl border border-dashed border-indigo-400 bg-[var(--background)] p-6 text-lg font-bold focus-within:ring-2 focus-within:ring-indigo-500">{d.ui.selectFile}
@@ -151,7 +151,7 @@ function ColorTool({ d, locale }: { d: Dictionary; locale: Locale }) {
         if (!file) { setBusy(false); return; }
         setBusy(true);
         try {
-          const inspection = inspectImageColorMode(await file.slice(0, 131072).arrayBuffer());
+          const inspection = inspectImageColorMode(await file.slice(0, 8 * 1024 * 1024).arrayBuffer());
           if (id !== generation.current) return;
           if (inspection.valid) setResult(inspection); else setError(true);
         } catch { if (id === generation.current) setError(true); }

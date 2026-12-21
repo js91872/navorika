@@ -95,27 +95,23 @@ test('assertStepUpload accepts valid STEP with optional UTF-8 BOM', () => {
   });
 });
 
-test('assertValidPdfOutput validates PDF signature and 3D structures', () => {
-  const invalidShort = new Uint8Array([1, 2, 3]);
-  assert.throws(
-    () => assertValidPdfOutput(invalidShort),
-    /corrupted|small/
-  );
-
-  const notPdf = new TextEncoder().encode('This is not a PDF file at all, but it is long enough to pass the length check.');
-  assert.throws(
-    () => assertValidPdfOutput(notPdf),
-    /valid PDF/
-  );
-
-  const pdfWithout3D = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n%%EOF\n');
-  assert.throws(
-    () => assertValidPdfOutput(pdfWithout3D),
-    /3D/
-  );
-
-  const pdfWith3D = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<< /Subtype /3D >>\nendobj\n%%EOF\n% extra padding bytes for test\n');
-  assert.doesNotThrow(() => assertValidPdfOutput(pdfWith3D));
+test('3D output needs a page annotation and a linked PRC payload', async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  await assert.rejects(assertValidPdfOutput(new Uint8Array(1)), /small/);
+  await assert.rejects(assertValidPdfOutput(new Uint8Array(90)), /valid PDF/);
+  const doc = await PDFDocument.create();
+  const page = doc.addPage();
+  doc.setSubject('model.prc /Subtype /3D');
+  await assert.rejects(assertValidPdfOutput(await doc.save()), /3D/);
+  const ctx = doc.context;
+  for (const valid of [false, true]) {
+    const payload = new TextEncoder().encode((valid ? 'PRC' : 'bad') + '0'.repeat(64));
+    const stream = ctx.register(ctx.flateStream(payload, { Type: '3D', Subtype: 'PRC' }));
+    page.node.addAnnot(ctx.register(ctx.obj({ Type: 'Annot', Subtype: '3D', '3DD': stream, Rect: [0,0,100,100] })));
+    const result = assertValidPdfOutput(await doc.save());
+    if (valid) await result;
+    else await assert.rejects(result, /3D/);
+  }
 });
 
 test('job-manager tracks concurrency and cleans up temporary directories', async () => {

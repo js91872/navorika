@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FileUp, ShieldCheck, AlertCircle, CheckCircle2, Copy, Download, Printer, Info } from 'lucide-react';
 import { inspectImageColorMode, type RgbCmykImageResult } from '@/lib/calculations/rgbCmykImage';
 import { rowsToCsv } from '@/lib/resultExport';
@@ -12,15 +12,18 @@ export default function RgbCmykImageTool() {
   const [result, setResult] = useState<RgbCmykImageResult | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const request = useRef(0);
   const handleFileChange = async (selectedFile?: File) => {
     if (!selectedFile) return;
+    const id = ++request.current;
+    setResult(null);
     setIsProcessing(true);
     setError('');
     setFile(selectedFile);
 
     try {
-      // Read initial 128 KB chunk (sufficient for all standard JPEG, PNG, TIFF, WebP headers)
-      const buffer = await selectedFile.slice(0, 131072).arrayBuffer();
+      const buffer = await selectedFile.slice(0, 8 * 1024 * 1024).arrayBuffer();
+      if (id !== request.current) return;
       const res = inspectImageColorMode(buffer);
 
       if (!res.valid) {
@@ -30,15 +33,16 @@ export default function RgbCmykImageTool() {
         setResult(res);
       }
     } catch (err) {
+      if (id !== request.current) return;
       setError(err instanceof Error ? err.message : 'Error reading image header.');
       setResult(null);
     } finally {
-      setIsProcessing(false);
+      if (id === request.current) setIsProcessing(false);
     }
   };
 
   const summary = result
-    ? `RGB / CMYK Image Color Space Inspection\nFile: ${file?.name}\nDetected Format: ${result.detectedFormat}\nColor Mode: ${result.colorMode}\nChannels: ${result.channels ?? 'Unknown'}\nAlpha: ${result.hasAlpha ? 'Yes' : 'No'}\nEmbedded ICC: ${result.hasEmbeddedIcc ? 'Yes' : 'No'}\nDetails: ${result.sourceEncodingDetails}`
+    ? `RGB / CMYK Image Color Space Inspection (first 8 MiB only)\nFile: ${file?.name}\nDetected Format: ${result.detectedFormat}\nColor Mode: ${result.colorMode}\nChannels: ${result.channels ?? 'Unknown'}\nAlpha: ${result.hasAlpha ? 'Yes' : 'Not detected'}\nEmbedded ICC: ${result.hasEmbeddedIcc ? 'Yes' : 'Not detected'}\nDetails: ${result.sourceEncodingDetails}`
     : '';
 
   const copySummary = async () => {
@@ -56,8 +60,8 @@ export default function RgbCmykImageTool() {
       ['Detected Format', result.detectedFormat],
       ['Color Mode', result.colorMode],
       ['Channels', result.channels ?? 'Unknown'],
-      ['Alpha Channel', result.hasAlpha ? 'Present' : 'None'],
-      ['Embedded ICC Profile', result.hasEmbeddedIcc ? 'Detected' : 'None'],
+      ['Alpha Channel', result.hasAlpha ? 'Present' : 'Not detected'],
+      ['Embedded ICC Profile', result.hasEmbeddedIcc ? 'Detected' : 'Not detected'],
       ['Source Encoding Details', result.sourceEncodingDetails],
       ['Format Limitations', result.limitations],
     ];
@@ -97,7 +101,7 @@ export default function RgbCmykImageTool() {
             </span>
             <input
               type="file"
-              accept="image/*,.tif,.tiff,.jpg,.jpeg,.png,.webp,.gif"
+              accept=".tif,.tiff,.jpg,.jpeg,.png,.webp,.gif"
               className="sr-only"
               onChange={(e) => void handleFileChange(e.target.files?.[0])}
             />
@@ -164,7 +168,7 @@ export default function RgbCmykImageTool() {
                   Color Mode
                 </span>
                 <p className="mt-1 text-xl font-extrabold text-[var(--foreground)]">{result.colorMode}</p>
-                <p className="mt-1 text-xs text-[var(--muted-foreground)]">Native container encoding</p>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">Header estimate · {result.width && result.height ? `${result.width} × ${result.height} px` : "Dimensions unavailable"}</p>
               </div>
 
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
@@ -175,19 +179,19 @@ export default function RgbCmykImageTool() {
                   {result.channels !== null ? `${result.channels} Channels` : 'Indeterminate'}
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {result.channels === 4 ? '4 components (e.g. CMYK or RGBA)' : result.channels === 3 ? '3 components (RGB / YCbCr)' : 'Single channel luma or palette'}
+                  {result.channels === 4 ? '4 components (e.g. CMYK or RGBA)' : result.channels === 3 ? '3 components (RGB / YCbCr)' : result.channels === 2 ? 'Two samples per pixel' : result.channels === 1 ? 'Single channel or palette' : 'Check the source file'}
                 </p>
               </div>
 
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
-                  Alpha Transparency
+                  Transparency metadata
                 </span>
                 <p className="mt-1 text-xl font-extrabold text-[var(--foreground)]">
-                  {result.hasAlpha ? 'Present' : 'None'}
+                  {result.hasAlpha ? 'Present' : 'Not detected'}
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {result.hasAlpha ? 'Alpha channel detected' : 'Fully opaque color data'}
+                  {result.hasAlpha ? 'Transparency flag or channel found' : 'No flag found in scanned data'}
                 </p>
               </div>
 
@@ -196,14 +200,15 @@ export default function RgbCmykImageTool() {
                   Embedded ICC Profile
                 </span>
                 <p className="mt-1 text-xl font-extrabold text-[var(--foreground)]">
-                  {result.hasEmbeddedIcc ? 'Detected' : 'None'}
+                  {result.hasEmbeddedIcc ? 'Detected' : 'Not detected'}
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {result.hasEmbeddedIcc ? 'Custom color profile tagged' : 'Untagged / device standard'}
+                  {result.hasEmbeddedIcc ? 'Custom color profile tagged' : 'Check the original profile if uncertain'}
                 </p>
               </div>
             </div>
 
+            <p className="text-sm">Header inspection covers the first 8 MiB. A missing flag does not prove that a profile or transparency is absent. Confirm the intended print profile before production.</p>
             <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5 dark:border-indigo-900/50 dark:bg-indigo-950/20">
               <div className="flex items-start gap-3">
                 <CheckCircle2 className="size-5 shrink-0 text-indigo-600 dark:text-indigo-400" />

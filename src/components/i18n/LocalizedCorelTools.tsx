@@ -22,6 +22,7 @@ import {
   CORELDRAW_MAX_RASTER_PIXELS,
 } from '@/lib/converters/coreldraw/formats';
 import { vectorizeRgbaToSvg } from '@/lib/converters/coreldraw/raster-vectorizer';
+import ArtworkPreview from '@/components/tools/coreldraw/ArtworkPreview';
 import type {
   CorelCapabilities,
   CorelInputFormat,
@@ -743,10 +744,10 @@ function LocalizedRasterToCorelTool({
 }
 
 function LocalizedCorelServerTool({
-  slug,
+  slug, locale,
   d,
 }: {
-  slug: string;
+  slug: string; locale: Locale;
   d: Dictionary;
 }) {
   const ui = d.corelDraw;
@@ -758,7 +759,7 @@ function LocalizedCorelServerTool({
   const [capabilities, setCapabilities] = useState<CorelCapabilities | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ url: string; name: string; noticeCode?: string } | null>(null);
+  const [result, setResult] = useState<{ url: string; name: string; size: number; noticeCode?: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -828,7 +829,7 @@ function LocalizedCorelServerTool({
         else if (legacyNote.includes('available CDR import backend')) noticeCode = 'PREVIEW_BACKEND_GENERATED';
       }
       setResult({
-        url: URL.createObjectURL(blob),
+        url: URL.createObjectURL(blob), size: blob.size,
         name,
         noticeCode,
       });
@@ -861,7 +862,7 @@ function LocalizedCorelServerTool({
         file={file}
         label={ui.dropPrompt}
         buttonText={ui.chooseFile}
-        onFile={choose}
+        onFile={next => { if (!busy) choose(next); }}
       />
 
       {/* Output Format and Controls */}
@@ -870,7 +871,7 @@ function LocalizedCorelServerTool({
           {ui.outputFormat}
           <select
             value={output}
-            onChange={(e) => setOutput(e.target.value as CorelOutputFormat)}
+            disabled={busy} onChange={(e) => { setResult(null); setOutput(e.target.value as CorelOutputFormat); }}
             className="mt-1.5 min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 text-sm font-bold text-[var(--foreground)] focus:border-indigo-500 focus:outline-none"
           >
             {config.outputChoices.map((choice) => (
@@ -934,12 +935,8 @@ function LocalizedCorelServerTool({
           {result.noticeCode === 'PREVIEW_BACKEND_GENERATED' && (
             <p className="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">{ui.noticePreviewBackend}</p>
           )}
-          {config.viewer && output === 'pdf' && (
-            <iframe
-              src={result.url}
-              title="CDR preview"
-              className="h-80 w-full rounded-xl border border-[var(--border)] bg-white"
-            />
+          {(config.viewer || config.kind === 'cdr-to-pdf') && file && (
+            <ArtworkPreview key={result.url} input={file.size} format={output} size={result.size} url={result.url} locale={locale} />
           )}
           <div className="flex flex-wrap items-center gap-3">
             <a
@@ -982,7 +979,8 @@ function LocalizedCorelServerTool({
             <Info className="size-4 text-amber-600" />
             <span>{ui.nativeNoticeTitle}</span>
           </div>
-          <p className="leading-relaxed">{ui.nativeNoticeDesc}</p>
+          <p className="leading-relaxed">{config.kind === 'pdf-to-corel' && locale === 'ru' ? 'Здесь доступны PDF, SVG и EPS. Для CDR7 откройте английскую версию и проверьте доступные форматы.' : config.kind === 'pdf-to-corel' && locale === 'pt' ? 'Esta versão oferece PDF, SVG e EPS. Verifique a disponibilidade de CDR7 na versão em inglês.' : ui.nativeNoticeDesc}
+          {config.kind === 'pdf-to-corel' && <a className="block underline" href="/tools/pdf-to-cdr-converter">CDR7 · English</a>}</p>
         </div>
       )}
       </div>
@@ -1015,5 +1013,5 @@ export default function LocalizedCorelTools({
     return <LocalizedRasterToCorelTool format="jpg" d={dictionary} />;
   }
 
-  return <LocalizedCorelServerTool slug={slug} d={dictionary} />;
+  return <LocalizedCorelServerTool locale={locale} slug={slug} d={dictionary} />;
 }

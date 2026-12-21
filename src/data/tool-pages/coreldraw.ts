@@ -1,7 +1,7 @@
 import type { ToolPageContent } from '@/lib/seo/toolPage';
 
 const serverPrivacy = 'Server conversions use an isolated temporary directory. Input and output files are deleted automatically when each request finishes.';
-const nativeLimit = 'No verified native CDR writer is configured. The download is a genuine CorelDRAW-ready interchange file, not a renamed or simulated .cdr file.';
+const nativeLimit = 'Native CDR7 is available for supported PDFs when enabled. For other output formats, import the result in CorelDRAW and save a CDR copy.';
 const hub = { slug: 'coreldraw-tools', name: 'CorelDRAW Tools & CDR Converters' };
 
 export const corelDrawToolPages: Record<string, ToolPageContent> = {
@@ -23,7 +23,7 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
     ],
     intro: [
       'Use free CorelDRAW tools for the jobs people most often need: open a CDR file online, convert PDF or images for CorelDRAW, export a supported CDR to PDF, SVG, PNG, JPG or EPS, check the CDR version, and prepare artwork for printing.' ,
-      'Unlike generic file converters that merely rename foreign file extensions to .cdr, our service strictly respects file architecture. When preparing artwork for CorelDRAW, we create validated, standards-compliant PDF, SVG, or EPS interchange files ready for direct import. When extracting artwork from CDR files, we utilize sandboxed open-source rendering filters to produce high-fidelity PDF, SVG, PNG, JPG, or EPS outputs.',
+      'Choose native CDR7 for supported PDF artwork when available. Use PDF for multipage import or SVG for a single vector page. Confirm fonts and colors before print.',
       'All browser-local tools run 100% on your device, and all server-assisted conversion pipelines execute in private temporary sandboxes with automated deletion immediately upon request completion.',
     ],
     steps: [
@@ -61,7 +61,7 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
     faqs: [
       {
         question: 'Do these tools generate native .cdr files?',
-        answer: 'No. No verified, open-source native CDR writing engine exists for automated server use. We produce genuine, standards-compliant interchange formats (PDF, SVG, EPS) that CorelDRAW imports cleanly. You can then save natively as CDR inside CorelDRAW.',
+        answer: nativeLimit,
       },
       {
         question: 'Can Navorika open or convert every CorelDRAW CDR file?',
@@ -101,11 +101,10 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
   },
   'pdf-to-cdr-converter': {
     slug: 'pdf-to-cdr-converter',
-    name: 'PDF to CorelDRAW Converter – Free Import-Ready Files',
+    name: 'PDF to CDR Converter Online – CorelDRAW 7 and Import Formats',
     category: 'Developer Tools',
     applicationCategory: 'DesignApplication',
-    description:
-      'Prepare a PDF for CorelDRAW as a multi-page PDF, first-page SVG, or EPS. Import the file and save it as CDR in CorelDRAW. Free, private, no watermark.',
+    description: 'Convert supported PDF artwork to native CDR7 when available, or prepare a multipage PDF or first-page SVG or EPS for import into CorelDRAW.',
     longTailKeywords: [
       'pdf to cdr',
       'pdf to cdr converter',
@@ -128,116 +127,76 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'pdf fonts to curves coreldraw',
     ],
     intro: [
-      'Use this free PDF-to-CDR workflow to prepare artwork for CorelDRAW. Navorika downloads a PDF, SVG, or EPS file—not a native .cdr file. Import the download into CorelDRAW and choose Save As to create the CDR file.',
-      'Choose PDF when you need the original document with all pages. SVG and EPS exports contain only the first page.',
-      'Vector artwork may remain scalable after import, but CorelDRAW determines whether text arrives as editable text or curves. Embedded or missing fonts, transparency, and clipping can affect the result. Scanned pages stay images; use tracing in CorelDRAW if you need vector paths.',
-      'PDFs exported from Canva, Illustrator, or other design apps can be used if they are valid PDFs. Check fonts, images, colors, and transparency in CorelDRAW before editing or printing.',
-      'Uploaded files are processed in an isolated temporary workspace and deleted automatically when the conversion request finishes.',
+      "For a logo that needs reshaping, choose CDR7 when it appears in the output list. For a brochure that still needs copy changes, try importing the original PDF into CorelDRAW first. Native CDR7 outlines lettering, so you cannot retype it as ordinary text.",
+      "The native option depends on server availability. If only PDF, SVG and EPS appear, select an import format. Files are processed temporarily on the server."
     ],
     formula: [
-      { title: 'PDF — All pages', body: 'Downloads the uploaded PDF unchanged, retaining its complete page sequence. CorelDRAW controls how each page and object is imported.' },
-      { title: 'SVG — First page', body: 'Exports the first PDF page to SVG. Vector artwork can remain scalable; text, images, and object editability depend on the source PDF and CorelDRAW import.' },
-      { title: 'EPS — First page', body: 'Exports the first PDF page to Encapsulated PostScript for print and vector workflows.' },
-      { title: 'Vector PDFs vs scanned PDFs', body: 'Vector PDFs can contain scalable paths and text. Scanned PDFs contain page images; converting the file does not trace those pixels into vector paths.' },
+      {
+        "title": "Native CDR7",
+        "body": "The writer converts supported shapes and lettering into drawing objects. Enclosed letters such as O and A are useful checks for holes, fill direction and spacing."
+      },
+      {
+        "title": "Import formats",
+        "body": "PDF retains the original document. SVG and EPS export page one. Open an import format in CorelDRAW and save a separate CDR file."
+      }
     ],
     steps: [
-      'Upload a PDF file up to 15 MB.',
-      'Choose PDF to keep all pages, or SVG/EPS to export only the first page.',
-      'Download the selected output and, in CorelDRAW, use File → Import (Ctrl+I).',
-      'Review page order, text, curves, images, and transparency. Use File → Save As in CorelDRAW to create the native CDR file.',
+      "Choose a PDF up to 15 MB. Keep an untouched copy.",
+      "Select CDR7 when offered. Use the optional opening password only for an authorized protected PDF in native mode.",
+      "Download the result and compare every page with the source at high zoom.",
+      "Check type outlines, clipping, gradients and transparent images before saving a working copy."
     ],
     interpretation: [
-      'Page count: PDF output keeps all uploaded pages. SVG and EPS output only page one.',
-      'Text and fonts: Depending on the source PDF and CorelDRAW import options, text may remain text or become curves. Curves preserve letter shapes but cannot be edited as words.',
-      'Scanned pages: A scanned page remains a bitmap after conversion. Use CorelDRAW tracing tools if you need vector shapes.',
-      'Design-app PDFs: Canva, Illustrator, and other exported PDFs may combine paths, text, images, transparency, or clipping. Inspect the imported artwork before using it for production.',
-    ],
-    limitations: [
-      nativeLimit,
-      'If the PDF contains subsetted or proprietary fonts not installed on your system, CorelDRAW will prompt for font substitution or offer to convert text to curves.',
-      'Complex transparency blend modes and clipping masks may need ungrouping (Ctrl+U) after import inside CorelDRAW.',
+      "Try selecting a single letter with the Shape tool. Nodes indicate curves. A scanned page remains an image and needs a separate tracing step."
     ],
     examples: [
       {
-        title: 'Multi-Page Brochure PDF → CorelDRAW',
-        input: '12-page vector brochure PDF (8.4 MB) with embedded fonts and CMYK images',
-        result: 'PDF output preserves all 12 pages; import page range directly into CorelDRAW via File → Import',
-        note: 'Choose Curves during CorelDRAW PDF import if local fonts are missing on your workstation.',
+        "title": "Check a logo",
+        "input": "PDF with outlined lettering and an inner cutout",
+        "result": "Check that the inside of the letter O remains open after conversion."
       },
       {
-        title: 'Single-Page Vector Logo PDF → Editable SVG',
-        input: '1-page Illustrator/Canva vector logo PDF',
-        result: 'First-page SVG via pdftocairo preserving scalable paths for Shape Tool (F10) editing',
-        note: 'SVG and EPS outputs are scoped to page 1.',
-      },
+        "title": "Keep a brochure intact",
+        "input": "A twelve-page PDF needed for import",
+        "result": "Use PDF for the complete document. SVG and EPS contain page one only."
+      }
     ],
     specifications: [
-      { label: 'Input & Limits', value: 'Unencrypted PDF up to 15 MB, maximum 50 pages, maximum 20,000 pt page bounds' },
-      { label: 'Output Formats', value: 'PDF (all pages preserved), SVG (first page via pdftocairo), EPS (first page via pdftops)' },
-      { label: 'Vector vs Raster Behavior', value: 'Existing PDF vector paths remain scalable; scanned raster PDFs stay embedded bitmaps unless traced in CorelDRAW' },
-      { label: 'Privacy Behavior', value: 'Processed in an isolated temporary server directory (30s timeout) and deleted immediately after download' },
+      {
+        "label": "Input",
+        "value": "PDF up to 15 MB. The PDF workflow has a 50-page ceiling. Complex files can reach processing limits earlier."
+      },
+      {
+        "label": "Output",
+        "value": "Native CDR7 when available, original PDF, first-page SVG or EPS."
+      }
     ],
     troubleshooting: [
       {
-        issue: 'Missing fonts shift or change style when importing into CorelDRAW',
-        solution: 'When CorelDRAW’s Import PDF dialog opens, select "Curves" instead of "Text" for final artwork so letter outlines stay identical without needing the original font installed.',
+        "issue": "A transparent element is rejected",
+        "solution": "Keep the original PDF for import or export a copy with the affected effect flattened. Inspect the background before printing."
       },
       {
-        issue: 'Encrypted or password-protected PDF rejected',
-        solution: 'The server pipeline rejects encrypted PDFs for security. Export an unencrypted PDF from the source application or unlock it with the owner password first.',
-      },
+        "issue": "The native option is missing",
+        "solution": "Use the PDF fallback or retry later. Changing a filename extension cannot convert artwork."
+      }
+    ],
+    limitations: [
+      "Support depends on the source PDF. CDR7 cannot represent every effect in a modern design. Inspect page count and appearance before production."
     ],
     faqs: [
       {
-        question: 'How do I convert a PDF to a CDR file?',
-        answer:
-          'Upload your PDF to Navorika, choose your preferred CorelDRAW-ready output format (PDF to preserve all pages, or SVG/EPS for page 1), and download the processed file. Next, open CorelDRAW, select File → Import (Ctrl+I) to place the artwork on your canvas, review text and curves, and click File → Save As → CorelDRAW (*.cdr).',
+        "question": "Can I edit the text?",
+        "answer": "Native output uses editable curve outlines. Retain the source if you need to change words."
       },
       {
-        question: 'Can I convert PDF to CDR online for free?',
-        answer:
-          'You can prepare a PDF for CorelDRAW here for free, but the download is PDF, SVG, or EPS—not a native CDR file. Import it into CorelDRAW and use Save As to create the CDR.',
+        "question": "Do I need CorelDRAW?",
+        "answer": "You can download native output without it when enabled. For interchange files, use a compatible editor to save a native drawing."
       },
       {
-        question: 'Does this tool create a native CDR file?',
-        answer:
-          'No. Navorika has no verified native CDR-writing provider configured. It downloads PDF, SVG, or EPS files for import into CorelDRAW, where you can save the artwork as CDR.',
-      },
-      {
-        question: 'How do I convert a multi-page PDF for CorelDRAW?',
-        answer:
-          'Choose PDF output to download the original document with all pages. SVG and EPS exports contain only the first page. Import the PDF into CorelDRAW and select the pages you need.',
-      },
-      {
-        question: 'What happens to embedded fonts or text converted to curves?',
-        answer:
-          'PDF import options and font availability affect how text appears in CorelDRAW. If text is imported as curves, the letter shapes remain visually fixed but are no longer editable as words. Check the imported file before saving.',
-      },
-      {
-        question: 'Can I use a Canva or Illustrator PDF?',
-        answer:
-          'Yes, if the exported file is a valid PDF. These files can mix vector paths, text, raster images, transparency, and clipping. Import the result into CorelDRAW and check these elements before editing or printing.',
-      },
-      {
-        question: 'Can CorelDRAW open and edit a PDF file directly?',
-        answer:
-          'CorelDRAW can import PDFs, but the editability of text, paths, images, and effects depends on the PDF contents, fonts, and import settings. Inspect the imported artwork before saving as CDR.',
-      },
-      {
-        question: 'Will a scanned PDF become editable vector artwork in CorelDRAW?',
-        answer:
-          'No. A scanned PDF consists of pixel-based raster images wrapped inside a PDF shell. It imports into CorelDRAW as a bitmap graphic rather than editable vector curves. To convert scanned artwork into vector shapes, use CorelDRAW’s built-in PowerTRACE feature after importing.',
-      },
-      {
-        question: 'Can multi-page PDFs be imported into CorelDRAW?',
-        answer:
-          'Yes. If you select the PDF output option, all document pages are preserved. When you import the multi-page PDF into CorelDRAW, you can choose to import all pages or a specific page range into separate CorelDRAW document pages. Note that SVG and EPS outputs are bounded to the first page.',
-      },
-      {
-        question: 'How do I save the imported PDF as a CDR file in CorelDRAW?',
-        answer:
-          'Once you have imported and arranged the PDF content on your CorelDRAW canvas, go to File → Save As, choose CorelDRAW (*.cdr) in the "Save as type" dropdown, select your desired CorelDRAW version, and save your new native file.',
-      },
+        "question": "Can I use a password for SVG export?",
+        "answer": "The password field applies to native CDR7 only. Supply an authorized unencrypted copy for other outputs."
+      }
     ],
     relatedTools: [
       hub,
@@ -363,7 +322,7 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
     ],
     intro: [
       'Convert PNG to CDR for CorelDRAW online. Upload a PNG, choose whether to keep it as an image or trace a logo into editable vector paths, then download a CorelDRAW-ready SVG or PDF to import and save as CDR.',
-      'Navorika does not generate a native CDR file. It creates genuine CorelDRAW-ready SVG or PDF files that CorelDRAW imports natively via File → Import (Ctrl+I). Once placed, you can edit your artwork and use File → Save As to save your authentic .cdr master file.',
+      'This PNG tool creates genuine CorelDRAW-ready SVG or PDF files that CorelDRAW imports natively via File → Import (Ctrl+I). Once placed, you can edit your artwork and use File → Save As to save your authentic .cdr master file.',
       'Processed locally in your browser; your PNG is not uploaded for this conversion. This makes the tool suitable for proprietary graphics and confidential branding assets.',
     ],
     formula: [
@@ -446,7 +405,7 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       },
       {
         question: 'Does this tool create a native CDR file?',
-        answer: 'Navorika does not generate a native CDR file. It creates CorelDRAW-ready SVG/PDF output that you can import into CorelDRAW and save as CDR. In CorelDRAW, open or import the downloaded SVG or PDF, verify your artwork or curves, then select File → Save As and choose CorelDRAW (*.cdr).',
+        answer: 'This PNG tool creates CorelDRAW-ready SVG/PDF output that you can import into CorelDRAW and save as CDR. In CorelDRAW, open or import the downloaded SVG or PDF, verify your artwork or curves, then select File → Save As and choose CorelDRAW (*.cdr).',
       },
       {
         question: 'What is the difference between Preserve Mode and Vectorize Mode?',
@@ -812,10 +771,10 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
   },
   'cdr-viewer': {
     slug: 'cdr-viewer',
-    name: 'CDR Viewer Online – Open CorelDRAW Files Without CorelDRAW',
+    name: 'CDR Viewer Online – Preview CorelDRAW Files',
     category: 'Developer Tools',
     applicationCategory: 'DesignApplication',
-    description: 'Open and view CDR files online without CorelDRAW. Preview supported CorelDRAW files as PDF, SVG or PNG, including multi-page PDF previews, with no account required.' ,
+    description: 'Preview supported CorelDRAW files online. View readable pages as PDF or inspect the first page as SVG or PNG.',
     longTailKeywords: [
       'cdr viewer online',
       'cdr viewer',
@@ -832,74 +791,76 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'how to open cdr file without coreldraw',
     ],
     intro: [
-      'Open a CDR file online without CorelDRAW. Use the CDR viewer to preview supported CorelDRAW files in your browser as PDF, SVG or PNG when you only need to check the artwork, share a preview or confirm what is inside the file.',
-      'For supported files, the viewer can create a multi-page PDF preview or a first-page SVG or PNG preview. Technical format checks and rendering details are handled behind the scenes so you can focus on opening and viewing the CDR file.',
-      serverPrivacy,
+      "The preview shows a server-rendered copy. Keep the CDR as your editable master. Use PDF to check page order and compare lettering with a proof from the designer.",
+      "The server processes uploads in temporary storage and removes the job files when the request finishes."
     ],
     formula: [
-      { title: 'Header & Container Sniffing', body: 'Inspects binary chunks to detect RIFF (legacy CorelDRAW) vs PK ZIP (modern CorelDRAW) structures.' },
-      { title: 'Headless libcdr Rendering', body: 'Executes open-source vector parsing to render document hierarchy into viewable PDF.' },
-      { title: 'Multi-Format Export', body: 'Extracts first-page SVG vector paths or high-resolution PNG raster preview.' },
+      {
+        "title": "Read the drawing",
+        "body": "The service checks the file container and sends supported drawings through the LibreOffice import filter. A readable container alone cannot guarantee that every object will import."
+      },
+      {
+        "title": "Render the preview",
+        "body": "PDF shows readable pages. SVG and PNG render the first page only."
+      }
     ],
     steps: [
-      'Upload a CDR drawing up to 15 MB.',
-      'Select your desired preview format: PDF (preserves all readable pages), SVG (scalable vector), or PNG (crisp image).',
-      'Wait a few moments while our sandboxed reader processes the drawing.',
-      'Inspect the generated preview in your browser and download the file for your records.',
+      "Choose a CDR drawing up to 15 MB.",
+      "Select PDF for multiple pages or SVG or PNG for page one. Choose Open CDR file.",
+      "Inspect fine lines, small text and transparent objects at higher zoom. Download the result to keep a copy."
     ],
     interpretation: [
-      'A successful preview displays artwork interpreted by the open-source libcdr engine, providing a dependable representation of layout and vector shapes.',
-      'Previewing allows visual inspection and layout verification; it does not display separate layer hierarchies or grant parametric editing of proprietary CorelDRAW lens effects or object styles.',
-      'Multi-page CDR drawings render with all pages when choosing PDF preview; SVG and PNG export covers the first page.',
-    ],
-    limitations: [
-      'Password-protected files, damaged archives, and features unique to the latest CorelDRAW releases may fail or render with visual differences.',
-      'The online viewer is strictly read-only; it does not modify, edit, or write native CDR files.',
+      "A shifted line break often indicates a substituted font. Compare product codes and numbers, especially in narrow table columns.",
+      "Check spot colors, CMYK values, bleed and trim against the original before any production run. A screen preview cannot certify print accuracy."
     ],
     examples: [
       {
-        title: 'Multi-Page CorelDRAW X7/2020 Catalog (.cdr)',
-        input: 'ZIP-container CDR file (4.2 MB, 6 pages)',
-        result: 'PDF preview renders all 6 pages; SVG/PNG previews render page 1 at 72–600 DPI',
+        "title": "Check a catalog",
+        "input": "Six-page CDR catalog",
+        "result": "Verify that the PDF contains six pages in the expected order. If pages are missing, request a PDF from the original application."
       },
+      {
+        "title": "Inspect a one-page label",
+        "input": "Logo with a small registration symbol",
+        "result": "Zoom in on the symbol and compare the letter spacing and knockout areas with the approved proof."
+      }
     ],
     specifications: [
-      { label: 'Supported Containers', value: 'Legacy RIFF CDR (v3–X3) and modern ZIP CDR (X4–2024) supported by libcdr' },
-      { label: 'Safety & Size Limits', value: '15 MB max upload, 600 max ZIP archive entries, 60 MB max expanded archive, 30s timeout' },
-      { label: 'Preview Formats', value: 'Multi-page PDF, first-page SVG, or first-page PNG (72–600 DPI)' },
-      { label: 'Privacy Behavior', value: 'Isolated temporary server workspace; uploaded and preview files deleted immediately after delivery' },
+      {
+        "label": "Input",
+        "value": "RIFF or ZIP-based CDR up to 15 MB. ZIP limits include 600 entries and 60 MB expanded size."
+      },
+      {
+        "label": "Output",
+        "value": "PDF, first-page SVG or PNG"
+      }
     ],
     troubleshooting: [
       {
-        issue: 'Viewer reports the CDR archive cannot be read or fails to render',
-        solution: 'First inspect the file locally with the CDR Version Checker. If the file uses CorelDRAW 2022–2024 proprietary features unsupported by libcdr, or is encrypted, ask the sender for a PDF export or down-saved CDR.',
+        "issue": "The preview is blank",
+        "solution": "Download the PDF and try a desktop viewer. If it remains blank, ask for a compatible export from the author."
       },
       {
-        issue: 'Text appears shifted or substituted in the preview',
-        solution: 'The server renders fonts available in the Linux environment. Ask the designer to convert text to curves (Ctrl+Q) before sharing the CDR for exact glyph previews.',
-      },
+        "issue": "The typeface changed",
+        "solution": "Ask for a copy with text converted to curves. Retain a separate source with editable text."
+      }
+    ],
+    limitations: [
+      "Unsupported effects can change or disappear. Text may become outlines, fonts may be substituted and colors can shift."
     ],
     faqs: [
       {
-        question: 'How can I open a CDR file without CorelDRAW?',
-        answer: 'You can use Navorika’s online CDR Viewer to convert the file into a viewable PDF, SVG, or PNG preview. Alternatively, open-source desktop applications like Inkscape and LibreOffice Draw can open many CDR files using the libcdr library.',
+        "question": "Can I edit a CDR here?",
+        "answer": "The rendered copy is for review. Edit the master drawing in CorelDRAW."
       },
       {
-        question: 'Can I preview a CDR file online for free?',
-        answer: 'Yes. Our CDR Viewer is completely free to use, requires no account or registration, and processes files directly in a secure, sandboxed environment.',
+        "question": "Does every CDR version work?",
+        "answer": "No. Compatibility depends on the import filter, file version and features in the drawing."
       },
       {
-        question: 'Why won’t my CDR file open in the viewer?',
-        answer: 'Files may fail if they are password-protected, corrupted during transfer, or saved using newer proprietary CorelDRAW features not yet supported by the open-source libcdr import filter.',
-      },
-      {
-        question: 'Can this viewer edit CorelDRAW CDR files?',
-        answer: 'No. This is a viewing and export tool. To edit the vector objects natively, you must open the file in CorelDRAW or export it to SVG/PDF for editing in Inkscape or Illustrator.',
-      },
-      {
-        question: 'Are uploaded CDR files kept private and secure?',
-        answer: 'Yes. All uploads are processed in private, isolated temporary directories. Files are never shared, analyzed for training, or stored, and are automatically deleted upon request completion.',
-      },
+        "question": "Can I send this directly to press?",
+        "answer": "Check page dimensions, fonts, separations and a proof with your printer first."
+      }
     ],
     relatedTools: [
       hub,
@@ -1017,10 +978,10 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
   },
   'cdr-to-pdf-converter': {
     slug: 'cdr-to-pdf-converter',
-    name: 'CDR to PDF Converter – Convert CorelDRAW to PDF Online',
+    name: 'CDR to PDF Converter Online – Preview and Download',
     category: 'Developer Tools',
     applicationCategory: 'DesignApplication',
-    description: 'Convert CDR to PDF online without CorelDRAW. Turn a supported CorelDRAW file into a shareable PDF for opening, printing or sending, including multiple pages where supported.' ,
+    description: 'Convert supported CDR files to PDF without CorelDRAW. Preview readable pages, compare file sizes and download a copy for review.',
     longTailKeywords: [
       'cdr to pdf converter online',
       'cdr to pdf',
@@ -1038,61 +999,76 @@ export const corelDrawToolPages: Record<string, ToolPageContent> = {
       'open cdr as pdf',
     ],
     intro: [
-      'Convert CDR to PDF online when you need to open, share, print or send a CorelDRAW file to someone who does not use CorelDRAW. PDF is widely supported on phones, computers, browsers and print workflows, making it a practical format for proofs and document sharing.' ,
-      'Navorika converts your CDR file using an isolated server-side pipeline powered by LibreOffice and the open-source libcdr vector import library. Rather than flattening vector artwork into a blurry raster image, libcdr parses CorelDRAW geometry, bezier nodes, strokes, fills, and text objects directly into vector PDF streams.',
-      serverPrivacy,
-    ],
-    steps: [
-      'Upload your CorelDRAW document (.cdr) up to 15 MB into the converter.',
-      'Our capability-gated conversion engine verifies that the server-side libcdr backend is online and supports your file version.',
-      'The engine processes the CDR file, extracting multipage layouts, vector paths, embedded color definitions, and typography into standard PDF.',
-      'Preview and download your genuine PDF document, ready for Adobe Acrobat, Illustrator, soft-proofing, or design handoff.',
+      "Create a review copy for a customer or print shop without installing CorelDRAW. Check the preview and page count before sharing. For press work, ask the designer for a reference proof.",
+      "The server processes uploads in temporary storage and removes the job files when the request finishes."
     ],
     formula: [
-      { title: 'Conversion Pipeline', body: 'CDR (libcdr binary parser) → LibreOffice Headless Drawing Engine → Poppler / Cairo PDF Vector Surface → ISO 32000-1 PDF.' },
-      { title: 'Fidelity Principle', body: 'Native vector curves, polygons, and text runs are preserved as scalable vector primitives; complex proprietary effects (mesh fills, lens effects, contour drops) are approximated or rasterized according to libcdr version capabilities.' },
+      {
+        "title": "Read the drawing",
+        "body": "The service checks the file container and sends supported drawings through the LibreOffice import filter. A readable container alone cannot guarantee that every object will import."
+      },
+      {
+        "title": "Render the preview",
+        "body": "LibreOffice exports the imported drawing to PDF. Browser controls depend on the installed PDF viewer."
+      }
+    ],
+    steps: [
+      "Choose a CDR drawing up to 15 MB.",
+      "Choose Convert CDR to PDF. Wait for the preview and compare the page count with the source.",
+      "Inspect fine lines, small text and transparent objects at higher zoom. Download the result to keep a copy."
     ],
     interpretation: [
-      'Text & Fonts: Embedded fonts or common system typefaces are preserved as searchable, selectable text; uninstalled proprietary fonts are substituted with metrically compatible alternatives.',
-      'Color Management: CMYK and RGB color assignments are mapped into corresponding PDF color spaces. For critical print color fidelity, always soft-proof in Acrobat Pro using the printer’s ICC profile.',
-      'Vector Fidelity: Standard vector outlines, fills, and clip paths remain fully scalable vector objects in the resulting PDF.',
+      "A shifted line break often indicates a substituted font. Compare product codes and numbers, especially in narrow table columns.",
+      "Check spot colors, CMYK values, bleed and trim against the original before any production run. A screen preview cannot certify print accuracy."
     ],
-    limitations: [
-      'Extremely new CDR versions (CorelDRAW 2022–2024 proprietary container revisions) or ancient CDR files (versions 1–2) may fail if not supported by the installed libcdr engine.',
-      'Advanced CorelDRAW-specific live effects such as PowerClips, interactive envelope distortion, drop shadows, and 3D extrusions may be flattened or simplified during conversion.',
-      'File size is bounded to 15 MB to ensure deterministic memory allocation and prevent server timeouts.',
+    examples: [
+      {
+        "title": "Check a catalog",
+        "input": "Six-page CDR catalog",
+        "result": "Verify that the PDF contains six pages in the expected order. If pages are missing, request a PDF from the original application."
+      },
+      {
+        "title": "Inspect a one-page label",
+        "input": "Logo with a small registration symbol",
+        "result": "Zoom in on the symbol and compare the letter spacing and knockout areas with the approved proof."
+      }
     ],
     specifications: [
-      { label: 'Input & Limits', value: 'CDR (RIFF or ZIP container) up to 15 MB, 600 max ZIP entries, 30s timeout' },
-      { label: 'Conversion Engine', value: 'LibreOffice Draw + libcdr vector filter → multi-page vector PDF (max 50 pages)' },
+      {
+        "label": "Input",
+        "value": "RIFF or ZIP-based CDR up to 15 MB. ZIP limits include 600 entries and 60 MB expanded size."
+      },
+      {
+        "label": "Output",
+        "value": "PDF of readable pages. PDF output is limited to 50 pages."
+      }
     ],
     troubleshooting: [
       {
-        issue: 'PowerClip frames or mesh fills look simplified in the exported PDF',
-        solution: 'Open-source libcdr approximates proprietary CorelDRAW live lenses and mesh gradients. For complex commercial layouts, publish directly to PDF/X-4 from CorelDRAW when available.',
+        "issue": "The preview is blank",
+        "solution": "Download the PDF and try a desktop viewer. If it remains blank, ask for a compatible export from the author."
       },
+      {
+        "issue": "The typeface changed",
+        "solution": "Ask for a copy with text converted to curves. Retain a separate source with editable text."
+      }
+    ],
+    limitations: [
+      "Unsupported effects can change or disappear. Text may become outlines, fonts may be substituted and colors can shift."
     ],
     faqs: [
       {
-        question: 'Does this tool generate a genuine vector PDF or just a raster image in a PDF wrapper?',
-        answer: 'It generates a genuine vector PDF. Using LibreOffice and libcdr, the converter translates CorelDRAW vector objects (paths, curves, rectangles, and text runs) into true PDF vector instructions. As with standard vector PDF files, vector curves and shapes scale smoothly when zoomed in a PDF reader without raster pixelation.',
+        "question": "Can I edit a CDR here?",
+        "answer": "The rendered copy is for review. Edit the master drawing in CorelDRAW."
       },
       {
-        question: 'Can I convert multipage CDR files to multipage PDF?',
-        answer: 'Yes. The LibreOffice engine processes all pages present in the CDR document, generating a matching multipage PDF document preserving page order and dimensions.',
+        "question": "Does every CDR version work?",
+        "answer": "No. Compatibility depends on the import filter, file version and features in the drawing."
       },
       {
-        question: 'Why do some fonts or text layouts look slightly different after conversion?',
-        answer: 'If the CDR file used proprietary or commercial fonts that are not installed on the Linux conversion server, font substitution occurs. To guarantee 100% typography fidelity, designers should convert text to curves (Ctrl+Q) in CorelDRAW prior to exporting.',
-      },
-      {
-        question: 'Can I open and edit the resulting PDF in Adobe Illustrator or Inkscape?',
-        answer: 'Yes. Because the output is standard vector PDF, vector graphics software including Adobe Illustrator, Affinity Designer, and Inkscape can open the PDF and allow you to edit paths, colors, and embedded assets.',
-      },
-      {
-        question: 'How does Navorika protect confidential CorelDRAW artwork during conversion?',
-        answer: 'Uploaded CDR files are processed in ephemeral sandbox directories in server memory. Files are automatically erased immediately upon conversion delivery and are never indexed, stored permanently, or used for machine learning.',
-      },
+        "question": "Can I send this directly to press?",
+        "answer": "Check page dimensions, fonts, separations and a proof with your printer first."
+      }
     ],
     relatedTools: [
       hub,

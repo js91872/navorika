@@ -730,10 +730,10 @@ export const imageToolPages: Record<string, ToolPageContent> = {
   },
   'rgb-cmyk-image-checker': {
     slug: 'rgb-cmyk-image-checker',
-    name: 'RGB or CMYK Image Checker – Detect Image Color Space Online',
+    name: 'RGB or CMYK Checker – Detect Image Color Mode Online',
     category: 'Image Tools',
     applicationCategory: 'UtilitiesApplication',
-    description: 'Check whether an image is RGB or CMYK online. Inspect supported JPEG, TIFF, PNG, PSD and WebP files for color space, channels, bit depth and embedded profiles in your browser.',
+    description: 'Check JPG, PNG, TIFF, WebP or GIF color mode, channels and transparency indicators in your browser. No upload required.',
     longTailKeywords: [
       'rgb cmyk image checker',
       'check if image is cmyk or rgb',
@@ -745,64 +745,70 @@ export const imageToolPages: Record<string, ToolPageContent> = {
       'check image color mode online',
     ],
     intro: [
-      'Upload a supported image to check whether the original file is RGB, CMYK, grayscale or indexed. The tool reads file-header information instead of relying only on how the browser displays the image.',
-      'Standard browser previews convert all images to RGB canvas pixels; this tool audits native JPEG SOF markers, Adobe APP14 transforms, PNG color types, TIFF photometric interpretations, and WebP bitstream headers locally.',
+      "Check the original artwork before placing it in a print layout. A browser can show a CMYK JPEG in screen colors, so the checker reads the file header locally instead of sampling displayed pixels."
     ],
     formula: [
-      { title: 'JPEG SOF Marker Channel Count', body: '1 component = Grayscale; 3 components = YCbCr / RGB; 4 components = CMYK or YCCK' },
-      { title: 'Adobe APP14 Color Transform', body: 'Transform 0 = CMYK (untransformed); Transform 2 = YCCK (inverted CMYK)' },
-      { title: 'PNG IHDR Color Type', body: '0 = Grayscale, 2 = RGB, 3 = Palette/Indexed, 4 = Grayscale+Alpha, 6 = RGBA' },
-      { title: 'TIFF PhotometricInterpretation', body: '1 = BlackIsZero (Grayscale), 2 = RGB, 5 = CMYK, 6 = YCbCr' },
+      {
+        "title": "Color interpretation",
+        "body": "JPEG component counts and Adobe markers provide clues. TIFF uses photometric interpretation and extra sample tags. PNG, GIF and WebP use format-specific headers."
+      },
+      {
+        "title": "Profile and transparency",
+        "body": "Profile markers indicate metadata. Transparency flags indicate capability or declared transparency. Neither measures actual pixel coverage."
+      }
     ],
     steps: [
-      'Select a JPEG, PNG, TIFF, WebP, or GIF image from your local drive.',
-      'View the detected native color space (RGB, CMYK, Grayscale, or Indexed) and component channel count.',
-      'Inspect raw header metadata including bit depth per channel, Adobe APP14 markers, and embedded ICC profile declarations.',
-      'Verify commercial print compliance before sending photographic files to prepress.',
+      "Select the original JPG, TIFF, PNG, GIF or WebP file.",
+      "Read the detected mode, component count and profile indicators together.",
+      "Compare the file with the color profile requested by your printer. Save the report with your job notes."
     ],
     interpretation: [
-      'Images designated CMYK or YCCK are formatted for four-color commercial press printing and will not display accurately on unmanaged RGB displays.',
-      'Browser <canvas> elements automatically convert CMYK data to RGB upon rendering; checking the binary file header is the only reliable way to verify true CMYK encoding in the browser.',
-      'PNG images cannot natively store CMYK data under W3C specifications and are always Grayscale, Indexed, or RGB.',
-    ],
-    limitations: [
-      'This tool audits file container headers and metadata structures; it does not decode or re-render pixel color values or apply ICC color management profiles.',
-      'Non-standard, corrupted, or heavily encrypted image headers may not disclose color channel definitions.',
+      "Four components alone cannot distinguish RGB with alpha from CMYK. If the mode is uncertain, inspect the file in a color-managed editor."
     ],
     examples: [
       {
-        title: 'Commercial Print CMYK JPEG',
-        input: 'brochure-hero.jpg (Adobe Photoshop CMYK export)',
-        result: 'Color Mode: CMYK · Channels: 4 · Adobe APP14 Transform: 0/2 · Embedded ICC: Yes',
-        note: 'Ready for CMYK print placement; convert to sRGB if publishing on websites.',
+        "title": "Press image",
+        "input": "A four-component CMYK JPEG",
+        "result": "Look for CMYK and four channels. Confirm the actual output profile with the supplier."
       },
       {
-        title: 'Web / Digital sRGB PNG',
-        input: 'ui-banner.png (PNG Color Type 6)',
-        result: 'Color Mode: RGB · Channels: 4 (RGBA) · Alpha: Yes · Embedded ICC: Optional sRGB',
-      },
+        "title": "Transparent logo",
+        "input": "An RGBA PNG",
+        "result": "Expect RGB with four channels. The extra channel stores transparency."
+      }
     ],
     specifications: [
-      { label: 'Processing Behavior', value: '100% local in browser; inspects only the initial 128 KB binary header chunk (zero upload)' },
-      { label: 'Inspected Containers', value: 'JPEG (SOF0–SOF3 + Adobe APP14 + ICC APP2), PNG (IHDR + iCCP/sRGB), TIFF (IFD PhotometricInterpretation + 34675 ICC), WebP (VP8X/ICCP), GIF' },
-      { label: 'Export Options', value: 'Copy inspection summary or download structured CSV color audit report' },
+      {
+        "label": "Scan scope",
+        "value": "First 8 MiB in the browser. JPEG, TIFF, PNG, GIF and WebP."
+      },
+      {
+        "label": "Reports",
+        "value": "Header-based estimates. No file upload or pixel conversion."
+      }
     ],
     troubleshooting: [
       {
-        issue: 'A CMYK JPEG looks neon or inverted in some viewers, or normal in Chrome',
-        solution: 'Browsers silently convert CMYK to sRGB on screen, hiding press incompatibility. Always verify the container header before sending files to offset/digital print or embedding on the web.',
-      },
-      {
-        issue: 'Tool reports "Embedded ICC: None" on a PNG or JPEG',
-        solution: 'Many web-optimized exports strip ICC profile chunks (APP2 / iCCP) to save bytes. Unmanaged RGB files are typically assumed to be sRGB on screens, whereas commercial printers usually require an explicit CMYK ICC profile.',
-      },
+        "issue": "No profile detected",
+        "solution": "The profile may be absent or outside the scanned portion. Check the original file before assigning a profile."
+      }
+    ],
+    limitations: [
+      "This check cannot confirm ink limits, gamut, rendering intent or press readiness."
     ],
     faqs: [
-      { question: 'Why can’t I just view the image in my web browser to check if it is CMYK?', answer: 'Web browsers automatically convert CMYK images to sRGB for display, masking the original file format. This tool inspects the binary file headers directly to reveal the true container color space.' },
-      { question: 'Why must PSD mockups and web images be in RGB instead of CMYK?', answer: 'Web browsers and CSS rendering engines only support RGB (specifically sRGB). Slicing images from a CMYK Photoshop document results in dull, inaccurate color rendition in browsers. Always preflight your images with this tool and convert to sRGB before publishing to HTML or email.' },
-      { question: 'Can PNG files be CMYK?', answer: 'No. The W3C PNG specification does not support the CMYK color model. PNGs are strictly Grayscale, Palette-indexed, or RGB(A).' },
-      { question: 'What is the Adobe APP14 transform in CMYK JPEGs?', answer: 'APP14 indicates how color channels were encoded. Transform 0 means uncompressed direct CMYK, while Transform 2 indicates YCCK color transformation commonly used by Adobe Photoshop.' },
-      { question: 'Is my image uploaded to an external server?', answer: 'No. The header inspection runs 100% locally in your browser memory.' },
+      {
+        "question": "Does the checker convert RGB to CMYK?",
+        "answer": "No. Use your printer’s output profile in a color-managed editor."
+      },
+      {
+        "question": "Can I check a PSD?",
+        "answer": "Use the original design application for PSD files. An exported JPEG can have a different mode."
+      },
+      {
+        "question": "Why does an indexed PNG show one channel?",
+        "answer": "Each pixel selects a palette entry. Transparency can be stored separately in the palette."
+      }
     ],
     relatedTools: [
       { slug: 'psd-to-html', name: 'PSD to HTML Converter' },

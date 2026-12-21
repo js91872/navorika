@@ -6,11 +6,11 @@ import { corelServerConfigs } from '@/components/tools/coreldraw/configs';
 
 export default function Page() {
   return (
-    <ExpansionToolPage
+    <ExpansionToolPage contextSlug="pdf-to-cdr-converter"
       category="developer-tools"
-      eyebrow="PDF-to-CDR workflow for CorelDRAW"
+      eyebrow="CorelDRAW conversion"
       title="PDF to CDR Converter"
-      description="Prepare a PDF for CorelDRAW as a multi-page PDF, first-page SVG, or EPS. Import it and save as .cdr in CorelDRAW; Navorika does not generate native CDR files."
+      description="Convert supported PDF artwork to native CDR7 when available, or prepare a multipage PDF or first-page SVG or EPS for import into CorelDRAW."
     >
       <CorelServerTool config={corelServerConfigs.pdf} />
 
@@ -58,22 +58,7 @@ export default function Page() {
 
 
       {/* Compact Workflow Strip */}
-      <div className="mx-auto mt-6 max-w-5xl rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-center text-xs text-[var(--muted-foreground)]">
-        <div className="flex flex-wrap items-center justify-center gap-1.5 font-medium text-[var(--foreground)] sm:gap-2">
-          <span>PDF</span>
-          <span className="text-[var(--muted-foreground)]">→</span>
-          <span>PDF all pages / SVG or EPS page 1</span>
-          <span className="text-[var(--muted-foreground)]">→</span>
-          <span>Import into CorelDRAW</span>
-          <span className="text-[var(--muted-foreground)]">→</span>
-          <span>Inspect Fonts &amp; Vectors</span>
-          <span className="text-[var(--muted-foreground)]">→</span>
-          <span>Save As CDR</span>
-        </div>
-        <p className="mt-2 text-[var(--muted-foreground)]">
-          Navorika downloads PDF, SVG, or EPS—not a native CDR file. Import the download into CorelDRAW and use Save As to create .cdr.
-        </p>
-      </div>
+      <p className="mx-auto mt-6 max-w-5xl text-sm">Open native CDR7 output directly in CorelDRAW. Text becomes vector outlines. For PDF, SVG or EPS, import the download and use File → Save As to create a CDR copy.</p>
     </ExpansionToolPage>
   );
 }

@@ -3,11 +3,10 @@ import type { ToolPageContent } from '@/lib/seo/toolPage';
 export const cadToolPages: Record<string, ToolPageContent> = {
   'step-to-3d-pdf-converter': {
     slug: 'step-to-3d-pdf-converter',
-    name: 'Free STEP to 3D PDF Converter Online (STEP/STP to Interactive 3D PDF)',
+    name: 'STEP to 3D PDF Converter – Interactive STEP and STP Models',
     category: 'Developer Tools',
     applicationCategory: 'DesignApplication',
-    description:
-      'Convert STEP or STP files to interactive 3D PDF online for free. Embedded PRC geometry, 25 MB limit, temporary server processing. No CAD software required.',
+    description: 'Convert STEP or STP files up to 25 MB to interactive 3D PDF. Review the mesh in a compatible desktop PDF viewer.',
     longTailKeywords: [
       'step to pdf',
       'stp to pdf',
@@ -47,7 +46,7 @@ export const cadToolPages: Record<string, ToolPageContent> = {
       },
       {
         title: 'Asymptote PRC 3D Embedding',
-        body: 'The tessellated mesh is compiled into a Product Representation Compact (PRC) 3D stream and embedded into a PDF 1.4 container with 3D and RichMedia annotations.',
+        body: 'Asymptote embeds the triangular mesh as PRC data. The output check looks for a page annotation linked to a PRC stream. Open the result in a compatible viewer to verify the geometry.',
       },
       {
         title: 'Interactive 3D PDF vs Static 2D Rendering',
@@ -64,7 +63,7 @@ export const cadToolPages: Record<string, ToolPageContent> = {
       {
         title: 'Multi-Solid Subassembly (.stp)',
         input: '6.4 MB AP203 STEP assembly exported from SolidWorks or Fusion',
-        result: 'Unified 3D PDF mesh combining all positioned solids into one rotatable scene',
+        result: 'Unified 3D PDF mesh combining supported solids into one rotatable scene',
         note: 'Positioned components remain correctly located in 3D space, though individual part-tree toggling and PMI callouts are omitted in V1.',
       },
     ],
@@ -73,7 +72,7 @@ export const cadToolPages: Record<string, ToolPageContent> = {
       { label: 'Upload & Resource Limits', value: 'Maximum 25 MB upload; isolated temporary server workspace deleted after each conversion' },
       { label: 'Geometry Engine', value: 'Open CASCADE Technology (STEPControl_Reader + BRepMesh_IncrementalMesh) + Asymptote PRC compiler' },
       { label: 'Output Specification', value: 'PDF with embedded interactive /Subtype/3D PRC mesh annotation (requires PRC-capable desktop viewer)' },
-      { label: 'Assembly & Data Scope', value: 'Transfers all root solids and positioned subassemblies into unified mesh; omits PMI, GD&T, shaders, and feature trees' },
+      { label: 'Assembly & Data Scope', value: 'Combines readable solids into unified mesh; omits PMI, GD&T, shaders, and feature trees' },
     ],
     troubleshooting: [
       {
@@ -97,7 +96,7 @@ export const cadToolPages: Record<string, ToolPageContent> = {
       'Download your genuine 3D PDF and open it in Adobe Acrobat Reader desktop for full interactive inspection.',
     ],
     interpretation: [
-      'The output document is a standard PDF containing genuine /Subtype/3D and RichMedia annotation streams with embedded PRC geometry.',
+      'The output document is a standard PDF containing a 3D or RichMedia annotation with embedded PRC geometry.',
       'To activate interactive 3D rotation, panning, zooming, and camera presets, open the downloaded PDF in Adobe Acrobat Reader desktop (Windows or macOS) or another PRC-compatible PDF reader.',
       'Standard web browser PDF viewers (such as Google Chrome, Mozilla Firefox, Microsoft Edge, and Apple Safari) use 2D-only rendering engines that do not execute Adobe PRC 3D runtime modules, displaying a blank canvas or fallback preview instead of an interactive viewport.',
     ],
@@ -154,7 +153,7 @@ export const cadToolPages: Record<string, ToolPageContent> = {
       {
         question: 'Can I convert multi-solid STEP assemblies?',
         answer:
-          'Yes. The Open CASCADE transfer reader traverses all topological solids and meshed faces present in the STEP root structure, merging the tessellated triangles into the unified 3D scene.',
+          'Supported solids can be merged into one scene. Compare the result with the source assembly and check for missing parts, particularly when the original uses external references.',
       },
       {
         question: 'Is my CAD file stored or shared after conversion?',

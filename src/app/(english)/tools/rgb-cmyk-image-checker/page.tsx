@@ -1,28 +1,14 @@
-import { getIndexableLanguageAlternates, getToolIndexability } from '@/lib/seo/indexability';
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, BookOpen, Code2, FileImage, Layers, Printer } from 'lucide-react';
 import ExpansionToolPage from '@/components/tools/ExpansionToolPage';
 import RgbCmykImageTool from '@/components/tools/RgbCmykImageTool';
 
-const rgbCmykLanguages = getIndexableLanguageAlternates('rgb-cmyk-image-checker');
-
-export const metadata: Metadata = {
-  title: 'RGB or CMYK Image Checker – Check Image Color Mode Online',
-  description: 'Is your image RGB or CMYK? Check JPG, PNG, TIFF, WebP or GIF color mode online for free. See detected color space instantly. No upload needed.',
-  alternates: {
-    canonical: 'https://navorika.com/tools/rgb-cmyk-image-checker',
-    ...(rgbCmykLanguages ? { languages: rgbCmykLanguages } : {}),
-  },
-  robots: getToolIndexability('rgb-cmyk-image-checker').robots,
-};
-
 export default function Page() {
   return (
-    <ExpansionToolPage
+    <ExpansionToolPage contextSlug="rgb-cmyk-image-checker"
       category="image-tools"
       eyebrow="Check Image Color Mode Online"
-      title="RGB or CMYK Image Checker – Check Image Color Mode Online"
+      title="RGB or CMYK Image Checker"
       description="Is your image RGB or CMYK? Check its color mode online for free before printing or editing. Choose a JPG, PNG, TIFF, WebP or GIF to see the detected color space in seconds. Your file stays in your browser."
       slug="rgb-cmyk-image-checker"
     >
