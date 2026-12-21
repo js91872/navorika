@@ -144,6 +144,26 @@ echo "Building with NAVORIKA_SEO_POLICY=$NAVORIKA_SEO_POLICY"
   npm ci --include=dev --no-audit --no-fund
   npm run validate:architecture
   npm run test:i18n
+  if [[ "${NAVORIKA_FLAGSHIP_PREFLIGHT:-0}" == 1 ]]; then
+    (
+      # Use the same CAD binaries as the live PM2 process from this detached worktree.
+      for key in STEP_TO_OBJ_PATH ASY_PATH; do
+        value=$(pm2 jlist | node -e '
+          const app = JSON.parse(require("node:fs").readFileSync(0, "utf8")).find(a => a.name === "navorika");
+          process.stdout.write(app?.pm2_env?.[process.argv[1]] || "");
+        ' "$key")
+        if [[ -n "$value" && "$value" = /* ]]; then export "$key=$value"; fi
+      done
+      if [[ -z "${STEP_TO_OBJ_PATH:-}" ]]; then
+        for candidate in "$APP/bin/step-to-obj" "$APP/src/lib/converters/step-3dpdf/native/build/step-to-obj"; do
+          if [[ -x "$candidate" ]]; then export STEP_TO_OBJ_PATH="$candidate"; break; fi
+        done
+      fi
+      node --import tsx --test scripts/flagship-accuracy.test.ts scripts/coreldraw-upload-first.test.mjs
+      node --import tsx --test --test-name-pattern='3D output|assertStep|extensionOf|safeOutput|job-manager' src/lib/converters/step-3dpdf/step-3dpdf.test.ts
+      node --import tsx scripts/flagship-preflight.ts
+    )
+  fi
   NAVORIKA_SEO_POLICY="$NAVORIKA_SEO_POLICY" NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
 )
 

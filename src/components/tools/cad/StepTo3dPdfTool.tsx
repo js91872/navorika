@@ -351,7 +351,15 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
       });
 
       if (!response.ok) {
-        throw new Error('CONVERSION_FAILED');
+        const hints: Record<number, string> = {
+          408: 'Processing timed out. Export a smaller assembly and try again.',
+          422: 'Check that the STEP file contains supported solids or surfaces. Try exporting one part at a time.',
+          429: 'The conversion queue is busy. Wait a minute before trying again.',
+          503: m.backendUnavailableDesc,
+        };
+        setStatus('error');
+        setErrorMsg(locale === 'en' ? hints[response.status] ?? m.errorConversion : m.errorConversion);
+        return;
       }
 
       const blob = await response.blob();

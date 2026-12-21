@@ -15,9 +15,9 @@ export default function SampleDownloads({ slug }: { slug: string }) {
     setError('');
     try {
       const data = new FormData();
-      const source = await fetch(input);
-      if (!source.ok) throw new Error();
-      const blob = await source.blob();
+      const source = step ? await fetch(input) : null;
+      if (source && !source.ok) throw new Error();
+      const blob = source ? await source.blob() : Uint8Array.from(atob(input.split(',')[1]), c => c.charCodeAt(0));
       data.append('file', new Blob([blob], { type: step ? 'application/octet-stream' : 'application/pdf' }), name);
       if (!step) {
         data.set('kind', 'pdf-to-corel');

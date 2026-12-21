@@ -14,11 +14,32 @@ export interface RgbCmykImageResult {
   hasAlpha: boolean;
   hasEmbeddedIcc: boolean;
   iccProfileDescription?: string;
+  bitDepth?: number;
   width?: number;
   height?: number;
   sourceEncodingDetails: string;
   limitations: string;
   [key: string]: any;
+}
+
+// Only use a bounded description from an intact ICC tag table.
+function iccName(bytes: Uint8Array): string | undefined {
+  if (bytes.length < 132 || readUint32BE(bytes, 0) > bytes.length || readUint32BE(bytes, 36) !== 0x61637370) return;
+  const count = Math.min(256, readUint32BE(bytes, 128));
+  for (let i = 0; i < count; i++) {
+    const entry = 132 + i * 12;
+    if (entry + 12 > bytes.length || readUint32BE(bytes, entry) !== 0x64657363) continue;
+    const start = readUint32BE(bytes, entry+4);
+    const tag = bytes.subarray(start, start + readUint32BE(bytes, entry+8));
+    const type = readUint32BE(tag, 0);
+    const multi = type === 0x6d6c7563;
+    if (multi ? tag.length < 28 : type !== 0x64657363 || tag.length < 12) continue;
+    const pos = multi ? readUint32BE(tag, 24) : 12;
+    const len = readUint32BE(tag, multi ? 20 : 8);
+    if (!len || len > 512 || pos + len > tag.length) continue;
+    const text = new TextDecoder(multi ? 'utf-16be' : 'ascii').decode(tag.subarray(pos, pos+len));
+    return text.split(String.fromCharCode(0))[0].trim() || undefined;
+  }
 }
 
 function readUint16BE(bytes: Uint8Array, offset: number): number {
@@ -81,6 +102,8 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     let adobeTransform: number | null = null;
     let width = 0;
     let height = 0;
+    let bitDepth: number | undefined;
+    let profileName: string | undefined;
 
     while (offset < bytes.length - 4) {
       if (bytes[offset] !== 0xff) {
@@ -110,7 +133,12 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
           bytes[offset + 7] === 0x5f && // '_'
           bytes[offset + 8] === 0x50 // 'P'
         ) {
-          hasEmbeddedIcc = true;
+          if (String.fromCharCode(...bytes.subarray(offset + 4, offset + 16)) === 'ICC_PROFILE\0') {
+            hasEmbeddedIcc = true;
+            if (bytes[offset+16] === 1 && bytes[offset+17] === 1) {
+              profileName = iccName(bytes.subarray(offset+18, offset+2+len));
+            }
+          }
         }
       }
 
@@ -141,8 +169,9 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       if (isSof && len >= 8) {
         height = readUint16BE(bytes, offset + 5);
         width = readUint16BE(bytes, offset + 7);
+        bitDepth = bytes[offset + 4];
         components = bytes[offset + 9];
-        break; // Once SOF is found, basic color space is determined
+        // Some encoders place profile segments between SOF and SOS.
       }
 
       offset += 2 + len;
@@ -156,8 +185,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
         channels: 1,
         hasAlpha: false,
         hasEmbeddedIcc,
-        width,
-        height,
+        width, height, bitDepth, iccProfileDescription: profileName,
         sourceEncodingDetails: `JPEG SOF header: 1 component (Grayscale)${
           hasEmbeddedIcc ? ' with embedded ICC profile.' : '.'
         }`,
@@ -180,8 +208,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
         channels: 4,
         hasAlpha: false,
         hasEmbeddedIcc,
-        width,
-        height,
+        width, height, bitDepth, iccProfileDescription: profileName,
         sourceEncodingDetails: `JPEG SOF header: 4 components (${transformNote})${
           hasEmbeddedIcc ? ' with embedded ICC profile.' : '.'
         }`,
@@ -198,8 +225,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
         channels: 3,
         hasAlpha: false,
         hasEmbeddedIcc,
-        width,
-        height,
+        width, height, bitDepth, iccProfileDescription: profileName,
         sourceEncodingDetails: `JPEG SOF header: 3 components (standard YCbCr / RGB display)${
           hasEmbeddedIcc ? ' with embedded ICC profile.' : '.'
         }`,
@@ -308,7 +334,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     return {
       valid: true,
       detectedFormat: 'PNG',
-      colorMode: mode,
+      colorMode: mode, bitDepth,
       channels,
       hasAlpha,
       hasEmbeddedIcc,
@@ -350,6 +376,8 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
     let samplesPerPixel: number | null = null;
     let alpha = false;
     let inkSet = 1;
+    let profileName: string | undefined;
+    let depth: number | undefined;
     let width: number | undefined;
     let height: number | undefined;
     let hasEmbeddedIcc = false;
@@ -360,6 +388,11 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       const valOffset = entryOffset + 8;
 
       const value = readU16(bytes, entryOffset + 2) === 3 ? readU16(bytes, valOffset) : readU32(bytes, valOffset);
+      if (tag === 258) {
+        const count = readU32(bytes, entryOffset + 4);
+        const start = count > 2 ? readU32(bytes, valOffset) : valOffset;
+        if (count && start + 2 <= bytes.length) depth = readU16(bytes, start);
+      }
       if (tag === 256) width = value;
       if (tag === 257) height = value;
       if (tag === 332) inkSet = value;
@@ -378,7 +411,8 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
         // SamplesPerPixel
         samplesPerPixel = readU16(bytes, valOffset);
       } else if (tag === 0x8773) {
-        // InterColorProfile (ICC)
+        const start = readU32(bytes, valOffset);
+        profileName = iccName(bytes.subarray(start, start + readU32(bytes, entryOffset+4)));
         hasEmbeddedIcc = true;
       }
       entryOffset += 12;
@@ -410,7 +444,7 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       valid: true,
       detectedFormat: 'TIFF',
       colorMode,
-      width, height,
+      width, height, bitDepth: depth, iccProfileDescription: profileName,
       channels: samplesPerPixel ?? (colorMode === 'CMYK' ? 4 : colorMode === 'RGB' ? 3 : photometric === null ? null : 1),
       hasAlpha: alpha,
       hasEmbeddedIcc,

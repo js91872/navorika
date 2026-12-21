@@ -58,6 +58,8 @@ export default function RgbCmykImageTool() {
       ['Property', 'Value'],
       ['File Name', file?.name || ''],
       ['Detected Format', result.detectedFormat],
+      ['Bits per sample', String(result.bitDepth ?? 'Unknown')],
+      ['Inspection scope', 'First 8 MiB only'],
       ['Color Mode', result.colorMode],
       ['Channels', result.channels ?? 'Unknown'],
       ['Alpha Channel', result.hasAlpha ? 'Present' : 'Not detected'],
@@ -168,7 +170,7 @@ export default function RgbCmykImageTool() {
                   Color Mode
                 </span>
                 <p className="mt-1 text-xl font-extrabold text-[var(--foreground)]">{result.colorMode}</p>
-                <p className="mt-1 text-xs text-[var(--muted-foreground)]">Header estimate · {result.width && result.height ? `${result.width} × ${result.height} px` : "Dimensions unavailable"}</p>
+                <p className="mt-1 text-xs text-[var(--muted-foreground)]">{result.colorMode === 'Not determinable from header' ? 'Inconclusive' : 'Header estimate'} · {result.bitDepth ? `${result.bitDepth} bits/sample · ` : ''}{result.width && result.height ? `${result.width} × ${result.height} px` : "Dimensions unavailable"}</p>
               </div>
 
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4">
@@ -203,7 +205,7 @@ export default function RgbCmykImageTool() {
                   {result.hasEmbeddedIcc ? 'Detected' : 'Not detected'}
                 </p>
                 <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-                  {result.hasEmbeddedIcc ? 'Custom color profile tagged' : 'Check the original profile if uncertain'}
+                  {result.hasEmbeddedIcc ? result.iccProfileDescription || 'Profile marker detected' : 'Check the original profile if uncertain'}
                 </p>
               </div>
             </div>
