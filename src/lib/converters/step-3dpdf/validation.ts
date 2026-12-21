@@ -1,3 +1,6 @@
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { inflateSync } from 'node:zlib';
+
 export const STEP_MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
 export const STEP_ACCEPTED_EXTENSIONS = ['step', 'stp'] as const;
 
@@ -57,7 +60,7 @@ export function assertStepUpload(
   }
 }
 
-export function assertValidPdfOutput(bytes: Uint8Array, minBytes = 50): void {
+export async function assertValidPdfOutput(bytes: Uint8Array, minBytes = 50): Promise<void> {
   if (bytes.length < minBytes) {
     throw new StepConversionError('Generated 3D PDF file is unexpectedly small or corrupted.', 500);
   }
@@ -67,19 +70,49 @@ export function assertValidPdfOutput(bytes: Uint8Array, minBytes = 50): void {
     throw new StepConversionError('The conversion output is not a valid PDF document.', 500);
   }
 
-  // Search for 3D / RichMedia structures
-  const contentString = new TextDecoder('latin1').decode(bytes);
-  const has3DStructure =
-    contentString.includes('/Subtype/3D') ||
-    contentString.includes('/Subtype /3D') ||
-    contentString.includes('/Subtype/RichMedia') ||
-    contentString.includes('/Subtype /RichMedia') ||
-    contentString.includes('.prc');
-
-  if (!has3DStructure) {
-    throw new StepConversionError(
-      'The generated PDF does not contain the required embedded 3D PRC / RichMedia data.',
-      500
-    );
+  try {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const key = PDFName.of;
+    function hasPrc(value: unknown): boolean {
+      if (!(value instanceof PDFRawStream)) return false;
+      const filter = value.dict.lookup(key('Filter'));
+      const codec = filter instanceof PDFArray && filter.size() === 1 ? filter.lookup(0) : filter;
+      const raw = value.getContents();
+      if (codec && codec !== key('FlateDecode')) return false;
+      const data = codec ? inflateSync(raw, { maxOutputLength: 128 * 1024 * 1024 }) : raw;
+      return data.length > 32 && data[0] === 80 && data[1] === 82 && data[2] === 67;
+    }
+    for (const page of doc.getPages()) {
+      const annotations = page.node.Annots();
+      if (!annotations) continue;
+      for (let i = 0; i < annotations.size(); i++) {
+        const annotation = annotations.lookup(i);
+        if (!(annotation instanceof PDFDict)) continue;
+        const subtype = annotation.lookup(key('Subtype'));
+        if (subtype === key('3D')) {
+          const data = annotation.lookup(key('3DD'));
+          const stream = data instanceof PDFDict ? data.lookup(key('3DD')) : data;
+          if (stream instanceof PDFRawStream && stream.dict.lookup(key('Subtype')) === key('PRC') && hasPrc(stream)) return;
+        }
+        if (subtype === key('RichMedia')) {
+          const media = annotation.lookupMaybe(key('RichMediaContent'), PDFDict);
+          const configs = media?.lookupMaybe(key('Configurations'), PDFArray);
+          for (let j = 0; configs && j < configs.size(); j++) {
+            const config = configs.lookup(j, PDFDict);
+            const instances = config.lookupMaybe(key('Instances'), PDFArray);
+            for (let k = 0; instances && k < instances.size(); k++) {
+              const instance = instances.lookup(k, PDFDict);
+              if (instance.lookup(key('Subtype')) !== key('3D') && config.lookup(key('Subtype')) !== key('3D')) continue;
+              const asset = instance.lookupMaybe(key('Asset'), PDFDict);
+              const files = asset?.lookupMaybe(key('EF'), PDFDict);
+              if (hasPrc(files?.lookup(key('F'))) || hasPrc(files?.lookup(key('UF')))) return;
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    throw new StepConversionError('Unable to read generated 3D PDF structures.', 500);
   }
+  throw new StepConversionError('No page references an embedded 3D PRC model.', 500);
 }

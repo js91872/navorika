@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import ArtworkPreview from './ArtworkPreview';
+import { useEffect, useRef, useState } from 'react';
 import { Download, LoaderCircle, RotateCcw } from 'lucide-react';
 import CorelFileDropzone from './CorelFileDropzone';
 import { CorelError, NativeCdrNotice, ServerPrivacyNotice } from './CorelNotices';
@@ -34,6 +35,7 @@ const TESTER_TOKEN_STORAGE_KEY = 'navorika_cdr_staging_token';
 export default function CorelServerTool({ config }: { config: CorelServerConfig }) {
   const [file, setFile] = useState<File | null>(null);
   const [output, setOutput] = useState<CorelOutputFormat | 'cdr'>(config.defaultOutput);
+  const picked = useRef(false);
   const [mode, setMode] = useState(config.modes?.[0]?.value ?? 'preserve');
   const [quality, setQuality] = useState(90);
   const [resolution, setResolution] = useState(150);
@@ -44,7 +46,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
   const [busy, setBusy] = useState(false);
   const [progressStage, setProgressStage] = useState('');
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ url: string; name: string; note: string; warning: string } | null>(null);
+  const [result, setResult] = useState<{ url: string; name: string; size: number; note: string; warning: string } | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -68,10 +70,14 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
       headers,
     })
       .then((response) => (response.ok ? response.json() : null))
-      .then(setCapabilities)
+      .then(caps => {
+        if (controller.signal.aborted) return;
+        setCapabilities(caps);
+        if (config.kind === 'pdf-to-corel' && !picked.current && caps?.publicEnabled) setOutput('cdr');
+      })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [testerToken]);
+  }, [testerToken, config.kind]);
 
   useEffect(() => {
     return () => {
@@ -93,6 +99,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
       setError(next.size ? 'The file exceeds the 15 MB upload limit.' : 'Choose a non-empty file.');
       return;
     }
+    setPdfPassword('');
     setFile(next);
   };
 
@@ -109,6 +116,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
 
   const convert = async () => {
     if (!file) return;
+    picked.current = true;
     setBusy(true);
     setProgressStage(
       output === 'cdr'
@@ -118,13 +126,6 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
     setError('');
     if (result?.url) URL.revokeObjectURL(result.url);
     setResult(null);
-
-    const progressTimer =
-      output === 'cdr'
-        ? setTimeout(() => {
-            setProgressStage('Converting vectors, raster images, and outlined curves to CDR v7…');
-          }, 350)
-        : null;
 
     try {
       const inputFormat = file.name.toLowerCase().split('.').pop() as CorelInputFormat;
@@ -155,12 +156,12 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
         throw new Error(body?.error ?? 'Conversion failed safely.');
       }
 
-      setProgressStage('Verifying CDR container signature and preparing download…');
+      setProgressStage('Preparing download…');
       const blob = await response.blob();
       const disposition = response.headers.get('content-disposition') ?? '';
       const name = disposition.match(/filename="([^"]+)"/)?.[1] ?? `coreldraw-ready.${output}`;
       setResult({
-        url: URL.createObjectURL(blob),
+        url: URL.createObjectURL(blob), size: blob.size,
         name,
         note: response.headers.get('x-conversion-note') ?? '',
         warning: response.headers.get('x-conversion-warning') ?? '',
@@ -168,7 +169,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Conversion failed safely.');
     } finally {
-      if (progressTimer) clearTimeout(progressTimer);
+
       setBusy(false);
       setProgressStage('');
     }
@@ -223,7 +224,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
         </div>
       )}
 
-      <CorelFileDropzone accept={accept} file={file} label={config.uploadLabel} help={config.uploadHelp} onFile={choose} />
+      <CorelFileDropzone accept={accept} file={file} label={config.uploadLabel} help={config.uploadHelp} onFile={next => { if (!busy) choose(next); }} />
 
       {config.modes && (
         <fieldset>
@@ -258,7 +259,13 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
           Output format
           <select
             value={output}
-            onChange={(event) => setOutput(event.target.value as CorelOutputFormat | 'cdr')}
+            disabled={busy}
+            onChange={(event) => {
+              picked.current = true;
+              setResult(null);
+              setError('');
+              setOutput(event.target.value as CorelOutputFormat | 'cdr');
+            }}
             className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
           >
             {allOutputChoices.map((choice) => (
@@ -319,6 +326,8 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
         )}
       </div>
 
+      {config.kind === 'pdf-to-corel' && capabilities && !showNativeCdr &&
+        <p role="status">Native CDR is currently unavailable. Choose an import format and save as CDR in CorelDRAW.</p>}
       {output === 'cdr' && showNativeCdr && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <p className="font-bold">Native CDR v7 limitations and curve fidelity</p>
@@ -375,8 +384,8 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
               Conversion warning: {result.warning}
             </p>
           )}
-          {config.viewer && output === 'pdf' && (
-            <iframe src={result.url} title="Generated CDR preview" className="h-80 w-full rounded-xl border bg-white" />
+          {(config.viewer || config.kind === 'cdr-to-pdf') && file && (
+            <ArtworkPreview key={result.url} input={file.size} format={output} size={result.size} url={result.url} />
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
             <a
@@ -399,7 +408,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
         <button
           type="button"
           onClick={convert}
-          disabled={!file || busy || backendUnavailable}
+          disabled={!file || busy || backendUnavailable || (output === 'cdr' && !showNativeCdr) || allOutputChoices.some(c => c.value === output && c.capability && capabilities?.[c.capability] === false)}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 font-black text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? <LoaderCircle className="size-5 animate-spin" /> : null}
@@ -409,6 +418,9 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
               ? capabilities?.publicEnabled
                 ? 'Generate native CDR (.cdr)'
                 : 'Generate staging CDR (.cdr)'
+              : config.viewer ? 'Open CDR file'
+              : config.kind === 'cdr-to-pdf' ? 'Convert CDR to PDF'
+              : config.kind === 'pdf-to-corel' ? 'Prepare ' + output.toUpperCase()
               : 'Create CorelDRAW-ready output'}
         </button>
       )}

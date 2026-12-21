@@ -12,7 +12,9 @@ export async function GET(request: Request = new Request('https://navorika.com/a
     getExperimentalCdrCapabilities(process.env, { isAuthorizedTester }),
   ]);
   return Response.json(
-    { ...baseline, ...experimental },
+    { ...baseline, ...experimental, nativeCdrReason: experimental.publicEnabled
+      ? experimental.experimentalCdrNote
+      : baseline.nativeCdrReason },
     {
       headers: {
         'Cache-Control': 'no-store',

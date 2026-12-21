@@ -1,3 +1,4 @@
+import { toolContext } from '@/lib/seo/toolContext';
 import type { Metadata } from 'next';
 import { isTranslatedTool } from '@/lib/i18n/config';
 import { getIndexableLanguageAlternates, getToolIndexability } from '@/lib/seo/indexability';
@@ -63,6 +64,7 @@ export function createToolMetadata(tool: ToolPageContent, canonicalOverride?: st
 
 export function createToolJsonLd(tool: ToolPageContent) {
   const url = `${baseUrl}/tools/${tool.slug}`;
+  const context = toolContext[tool.slug];
   const categorySlug = tool.category.toLowerCase().replaceAll(' ', '-');
 
   return {
@@ -97,13 +99,13 @@ export function createToolJsonLd(tool: ToolPageContent) {
           {
             '@type': 'ListItem',
             position: 2,
-            name: tool.category,
-            item: `${baseUrl}/categories/${categorySlug}`,
+            name: context?.hub ?? tool.category,
+            item: context ? baseUrl + context.href : `${baseUrl}/categories/${categorySlug}`,
           },
           {
             '@type': 'ListItem',
             position: 3,
-            name: tool.name,
+            name: context?.label ?? tool.name,
             item: url,
           },
         ],

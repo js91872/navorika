@@ -111,7 +111,7 @@ draw(model);
   }
 
   const pdfBytes = await readFile(pdfPath);
-  assertValidPdfOutput(pdfBytes);
+  await assertValidPdfOutput(pdfBytes);
 
   const safeStem = safeOutputStem(originalName);
   const fileName = `${safeStem}-3d.pdf`;

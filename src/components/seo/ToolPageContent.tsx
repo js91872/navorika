@@ -1,3 +1,5 @@
+import SampleDownloads from './SampleDownloads';
+import { toolContext } from '@/lib/seo/toolContext';
 import Link from 'next/link';
 import { ArrowUpRight, BookOpen } from 'lucide-react';
 import { guidesMetadata } from '@/lib/guidesMetadata';
@@ -18,8 +20,9 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
     const guide = guidesMetadata.find((item) => item.slug === slug);
     return guide && (!currentIndexable || getGuideIndexability(slug).inSitemap) ? [guide] : [];
   });
+  const context = toolContext[tool.slug];
   const cluster = getClusterForTool(tool.slug);
-  const toolkits = getToolkitsForTool(tool.slug).filter((item) => !currentIndexable || getRouteIndexability(`/toolkits/${item.slug}`).inSitemap);
+  const toolkits = context ? [] : getToolkitsForTool(tool.slug).filter((item) => !currentIndexable || getRouteIndexability(`/toolkits/${item.slug}`).inSitemap);
   const protectedLocales = getProtectedLocalizedLocalesForTool(tool.slug);
   const useWithTools = buildWorkflowItems(
     tool.slug,
@@ -53,6 +56,7 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
         </section>
       )}
 
+      {context && <SampleDownloads slug={tool.slug} />}
       <SafeAdSlot slotId={process.env.NEXT_PUBLIC_ADSENSE_TOOL_CONTENT_SLOT} />
 
       {!supplementalOnly && <>
@@ -65,7 +69,7 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
 
       {tool.formula && (
         <section>
-          <h2 className="text-xl sm:text-2xl font-bold text-[#18181b] dark:text-white">Calculation method and key details</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-[#18181b] dark:text-white">{context?.method ?? 'Method and key details'}</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {tool.formula.map(({ title, body }) => (
               <div key={title} className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-5 shadow-xs">
@@ -92,7 +96,7 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
       {tool.examples && tool.examples.length > 0 && (
         <section aria-labelledby={`${tool.slug}-examples`}>
           <h2 id={`${tool.slug}-examples`} className="text-xl sm:text-2xl font-bold text-[#18181b] dark:text-white">Worked examples</h2>
-          <p className="mt-2 text-sm leading-relaxed">Use these sample inputs to understand what the calculation means. Replace them with your own values in the tool above.</p>
+          <p className="mt-2 text-sm leading-relaxed">Compare these examples with your own inputs and check the result before using it.</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {tool.examples.map((example) => (
               <div key={example.title} className="rounded-xl border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] p-5">
@@ -152,11 +156,11 @@ export default function ToolPageContent({ tool, supplementalOnly = false }: { to
 
       </>}
 
-      {(cluster || toolkits.length > 0) && (
+      {(context || cluster || toolkits.length > 0) && (
         <section>
           <h2 className="text-xl sm:text-2xl font-bold text-[#18181b] dark:text-white">Explore this topic</h2>
           <div className="mt-3 flex flex-wrap gap-2">
-            {cluster && (
+            {context ? <Link className="font-semibold underline" href={context.href}>{context.hub}</Link> : cluster && (
               <Link href={`/categories/${cluster.category}#${cluster.id}`} className="rounded-lg border border-[#e4e4e8] dark:border-[#27272a] bg-white dark:bg-[#18181b] px-3.5 py-1.5 text-xs font-semibold text-[#18181b] dark:text-white hover:border-[#e5322d] hover:text-[#e5322d] transition-colors">
                 {cluster.name}
               </Link>

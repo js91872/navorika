@@ -988,7 +988,7 @@ export const tools: RegisteredTool[] = ([
   },
   {
     slug: 'pdf-to-cdr-converter', title: 'PDF to CDR Converter',
-    description: 'Prepare a PDF for CorelDRAW as the original multipage PDF or a genuine first-page SVG or EPS without creating a fake CDR.',
+    description: 'Choose native CDR7 when available or prepare PDF, SVG or EPS for CorelDRAW import.',
     category: 'developer-tools',
     keywords: [
       'pdf to cdr',

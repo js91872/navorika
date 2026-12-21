@@ -6,7 +6,7 @@ import { getToolIcon } from '@/lib/toolIcons';
 const sections = [
   {
     title: 'Convert to CorelDRAW',
-    description: 'Prepare genuine PDF, SVG, or EPS interchange files that CorelDRAW can import without broken hacks or fake CDR downloads.',
+    description: 'Convert PDF artwork to CDR7 when available or prepare PDF, SVG and EPS files for import.',
     slugs: [
       'pdf-to-cdr-converter',
       'word-to-cdr-converter',
@@ -81,9 +81,9 @@ const educationalGuides = [
       'The industry standard interchange format for CorelDRAW is ISO 32000 PDF. PDF accurately preserves vector geometry, embedded fonts, CMYK/spot colors, and multi-page structures. For single-canvas vector icons and cutting jobs, W3C SVG 2 is optimal. For legacy prepress setups, Encapsulated PostScript (EPS) offers rock-solid PostScript compatibility. Avoiding obscure file formats ensures seamless collaboration between CorelDRAW, Adobe Illustrator, Affinity Designer, and commercial printers.',
   },
   {
-    title: 'Why Navorika does not create fake .cdr files',
+    title: 'When to choose CDR7 or an import format',
     content:
-      'Many low-quality online converters simply rename an exported PDF or SVG to have a .cdr file extension. This deceptive practice produces invalid, corrupted files that crash CorelDRAW upon import. Because no verified open-source native CDR writing engine exists, Navorika maintains strict technical honesty: our converters produce genuine, validated PDF, SVG, and EPS interchange files specifically optimized for CorelDRAW import. Once imported, you can use CorelDRAW’s native File → Save As to write an authentic, uncorrupted CDR master file.',
+      'Select native CDR7 in the PDF converter when available. Text becomes curves. For PDF, SVG or EPS output, import the file and save a new CDR copy in CorelDRAW. Changing the file extension alone cannot convert artwork.',
   },
 ];
 
@@ -97,9 +97,7 @@ export default function CorelDrawHub() {
           <div>
             <h2 className="text-base font-bold">Technically honest vector and document interchange</h2>
             <p className="mt-1 text-sm leading-6">
-              Navorika never renames foreign files to <code className="rounded bg-amber-200/60 px-1 py-0.5 text-xs font-semibold dark:bg-amber-900/60">.cdr</code> or pretends to generate proprietary native CorelDRAW binaries without a verified engine.
-              Our converters prepare genuine, standards-compliant PDF, SVG, and EPS files configured specifically for CorelDRAW import.
-              Open the downloaded file in CorelDRAW, verify your fonts and layout, and use <span className="font-semibold">File → Save As → CDR</span> to create your final native project master.
+              The PDF converter offers native CDR7 when enabled. For other formats, import the result into CorelDRAW and check the artwork before saving a CDR copy.
             </p>
           </div>
         </div>

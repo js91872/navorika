@@ -69,7 +69,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Convert Another File',
     btnConvert: 'Convert STEP to 3D PDF',
     statusUploading: 'Uploading CAD file…',
-    statusProcessing: 'Parsing B-Rep topology & tessellating mesh…',
+    statusProcessing: 'Uploading and converting your CAD model…',
     statusGenerating: 'Embedding 3D PRC structures into PDF…',
   },
   fr: {
@@ -95,7 +95,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Convertir un autre fichier',
     btnConvert: 'Convertir STEP en PDF 3D',
     statusUploading: 'Téléversement du fichier CAO…',
-    statusProcessing: 'Analyse de la topologie B-Rep & maillage…',
+    statusProcessing: 'Envoi et conversion du modèle CAO…',
     statusGenerating: 'Intégration des structures PRC 3D dans le PDF…',
   },
   it: {
@@ -121,7 +121,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Converti un altro file',
     btnConvert: 'Converti STEP in PDF 3D',
     statusUploading: 'Caricamento del file CAD…',
-    statusProcessing: 'Analisi della topologia B-Rep & tassellatura…',
+    statusProcessing: 'Caricamento e conversione del modello CAD…',
     statusGenerating: 'Incorporamento delle strutture 3D PRC nel PDF…',
   },
   pt: {
@@ -147,7 +147,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Converter outro ficheiro',
     btnConvert: 'Converter STEP para PDF 3D',
     statusUploading: 'A enviar ficheiro CAD…',
-    statusProcessing: 'A analisar topologia B-Rep & malha…',
+    statusProcessing: 'Envio e conversão do modelo CAD…',
     statusGenerating: 'A incorporar estruturas 3D PRC no PDF…',
   },
   es: {
@@ -173,7 +173,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Convertir otro archivo',
     btnConvert: 'Convertir STEP a PDF 3D',
     statusUploading: 'Subiendo archivo CAD…',
-    statusProcessing: 'Analizando topología B-Rep & malla…',
+    statusProcessing: 'Carga y conversión del modelo CAD…',
     statusGenerating: 'Incrustando estructuras 3D PRC en el PDF…',
   },
   de: {
@@ -199,7 +199,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Weitere Datei konvertieren',
     btnConvert: 'STEP in 3D-PDF konvertieren',
     statusUploading: 'CAD-Datei wird hochgeladen…',
-    statusProcessing: 'B-Rep-Topologie wird analysiert & Netz generiert…',
+    statusProcessing: 'CAD-Modell wird hochgeladen und konvertiert…',
     statusGenerating: '3D-PRC-Strukturen werden in PDF eingebettet…',
   },
   ru: {
@@ -225,7 +225,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'Конвертировать другой файл',
     btnConvert: 'Конвертировать STEP в 3D PDF',
     statusUploading: 'Загрузка CAD-файла…',
-    statusProcessing: 'Анализ топологии B-Rep & триангуляция…',
+    statusProcessing: 'Загрузка и преобразование модели САПР…',
     statusGenerating: 'Встраивание структур 3D PRC в PDF…',
   },
   ar: {
@@ -251,7 +251,7 @@ const cadTranslations: Record<Locale | 'en', {
     reset: 'تحويل ملف آخر',
     btnConvert: 'تحويل STEP إلى 3D PDF',
     statusUploading: 'جارٍ رفع ملف CAD…',
-    statusProcessing: 'تحليل طوبولوجيا B-Rep وتوليد الشبكة…',
+    statusProcessing: 'جارٍ رفع نموذج CAD وتحويله…',
     statusGenerating: 'تضمين هياكل PRC ثلاثية الأبعاد في PDF…',
   },
 };
@@ -288,7 +288,11 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
     };
   }, [result]);
 
+  const isBusy = status === 'uploading' || status === 'processing' || status === 'generating';
   const validateAndSelectFile = (candidate: File) => {
+    if (isBusy) return;
+    setFile(null);
+    setStatus('idle');
     setErrorMsg('');
     setResult(null);
 
@@ -310,7 +314,6 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
     }
 
     setFile(candidate);
-    setStatus('idle');
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -334,7 +337,7 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
   const handleConvert = async () => {
     if (!file) return;
 
-    setStatus('uploading');
+    setStatus('processing');
     setErrorMsg('');
     if (result?.url) {
       URL.revokeObjectURL(result.url);
@@ -345,21 +348,21 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
       const formData = new FormData();
       formData.set('file', file);
 
-      setTimeout(() => {
-        setStatus((curr) => (curr === 'uploading' ? 'processing' : curr));
-      }, 800);
-
-      setTimeout(() => {
-        setStatus((curr) => (curr === 'processing' ? 'generating' : curr));
-      }, 3000);
-
       const response = await fetch('/api/step-to-3d-pdf/convert', {
         method: 'POST',
         body: formData,
       });
 
       if (!response.ok) {
-        throw new Error('CONVERSION_FAILED');
+        const hints: Record<number, string> = {
+          408: 'Processing timed out. Export a smaller assembly and try again.',
+          422: 'Check that the STEP file contains supported solids or surfaces. Try exporting one part at a time.',
+          429: 'The conversion queue is busy. Wait a minute before trying again.',
+          503: m.backendUnavailableDesc,
+        };
+        setStatus('error');
+        setErrorMsg(locale === 'en' ? hints[response.status] ?? m.errorConversion : m.errorConversion);
+        return;
       }
 
       const blob = await response.blob();
@@ -406,7 +409,6 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
   };
 
   const isBackendDisabled = capabilities ? !capabilities.available : false;
-  const isBusy = status === 'uploading' || status === 'processing' || status === 'generating';
 
   return (
     <section className="mx-auto max-w-4xl min-w-0 space-y-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-8" dir={locale === 'ar' ? 'rtl' : 'ltr'}>

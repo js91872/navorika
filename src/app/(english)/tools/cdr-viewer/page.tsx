@@ -6,12 +6,13 @@ import { corelServerConfigs } from '@/components/tools/coreldraw/configs';
 
 export default function Page() {
   return (
-    <ExpansionToolPage
+    <ExpansionToolPage contextSlug="cdr-viewer"
       category="developer-tools"
       eyebrow="Open CDR Files Online"
       title="CDR Viewer"
       description="Open and view supported CDR files online without CorelDRAW. Preview a CorelDRAW file as PDF, SVG or PNG to check the artwork before converting, sharing or sending it to print."
     >
+      <CorelServerTool config={corelServerConfigs.viewer} />
       {/* Above-the-fold workflow helper bar */}
       <div className="mb-6 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 text-xs text-[var(--muted-foreground)] shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -54,7 +55,7 @@ export default function Page() {
         </div>
       </div>
 
-      <CorelServerTool config={corelServerConfigs.viewer} />
+
     </ExpansionToolPage>
   );
 }
