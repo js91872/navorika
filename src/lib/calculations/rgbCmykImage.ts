@@ -451,7 +451,8 @@ export function inspectImageColorMode(imageBuffer: Uint8Array | ArrayBuffer): Rg
       sourceEncodingDetails: `${sourceDetails}${hasEmbeddedIcc ? ' Embedded ICC profile tag present.' : ''}`,
       limitations:
         colorMode === 'CMYK'
-          ? 'CMYK separations detected. Verify the output profile and ink coverage with your printer.'
+          ? (samplesPerPixel === 4 ? 'Native 4-channel CMYK TIFF. ' : 'CMYK separations detected. ') +
+            'Verify the output profile and ink coverage with your printer.'
           : 'Check the original file and printer requirements before choosing a conversion profile.',
     };
   }

@@ -288,7 +288,11 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
     };
   }, [result]);
 
+  const isBusy = status === 'uploading' || status === 'processing' || status === 'generating';
   const validateAndSelectFile = (candidate: File) => {
+    if (isBusy) return;
+    setFile(null);
+    setStatus('idle');
     setErrorMsg('');
     setResult(null);
 
@@ -310,7 +314,6 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
     }
 
     setFile(candidate);
-    setStatus('idle');
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -406,7 +409,6 @@ export default function StepTo3dPdfTool({ locale = 'en' }: { locale?: Locale | '
   };
 
   const isBackendDisabled = capabilities ? !capabilities.available : false;
-  const isBusy = status === 'uploading' || status === 'processing' || status === 'generating';
 
   return (
     <section className="mx-auto max-w-4xl min-w-0 space-y-6 rounded-3xl border border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900 sm:p-8" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
