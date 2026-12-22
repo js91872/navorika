@@ -5,8 +5,10 @@ import { convertStepTo3dPdf } from '../src/lib/converters/step-3dpdf/conversion-
 import { getCorelCapabilities } from '../src/lib/converters/coreldraw/capabilities';
 
 async function preflight() {
-  const capabilities = await getCorelCapabilities();
-  assert.ok(capabilities.cdrRead, 'CDR reader unavailable on this host');
+  if (!process.argv.includes('--step-only')) {
+    const capabilities = await getCorelCapabilities();
+    assert.ok(capabilities.cdrRead, 'CDR reader unavailable on this host');
+  }
   const originalName = 'six-hole-flange.step';
   const inputPath = resolve('public/examples', originalName);
   const result = await withCadJob(directory => convertStepTo3dPdf({ directory, inputPath, originalName }));
