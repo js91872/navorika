@@ -74,6 +74,46 @@ process.stdin.on("end", () => {
   } catch {}
 });
 ') || PREV_PM2_SEO_POLICY=""
+# Resolve the STEP engine once, before the staged build. An explicit override
+# must win over a stale PM2 value. Never deploy a checked-in fallback binary.
+PREV_STEP_PATH=$(pm2 jlist | node -e '
+const app = JSON.parse(require("node:fs").readFileSync(0, "utf8")).find(a => a.name === "navorika");
+if (!app) process.exit(1);
+process.stdout.write(app.pm2_env?.STEP_TO_OBJ_PATH ?? app.pm2_env?.env?.STEP_TO_OBJ_PATH ?? "__UNSET__");
+')
+# Next loads dotenv files only for unset process keys. Capture the old
+# effective value for rollback, including a dotenv-only configuration.
+if [[ "$PREV_STEP_PATH" = "__UNSET__" ]]; then
+  PREV_STEP_PATH=$(env -u STEP_TO_OBJ_PATH NODE_ENV=production node -e '
+const { loadEnvConfig } = require("@next/env");
+loadEnvConfig(process.cwd(), false, { info() {}, error() {} });
+process.stdout.write(process.env.STEP_TO_OBJ_PATH ?? "");
+')
+fi
+APP_REAL=$(realpath "$APP")
+validate_step_path() {
+  local path=$1 resolved
+  [[ "$path" = /* && -f "$path" && -x "$path" ]] || return 1
+  resolved=$(realpath "$path") || return 1
+  [[ "$resolved" != "$APP_REAL/"* && "$resolved" != "$APP_REAL" ]] || return 1
+  printf '%s' "$resolved"
+}
+if [[ ${STEP_TO_OBJ_PATH+x} ]]; then
+  SELECTED_STEP_PATH=$(validate_step_path "$STEP_TO_OBJ_PATH") || {
+    echo "STOP: Explicit STEP_TO_OBJ_PATH must be an executable outside the checkout."
+    exit 1
+  }
+elif [[ -n "$PREV_STEP_PATH" ]]; then
+  SELECTED_STEP_PATH=$(validate_step_path "$PREV_STEP_PATH") || {
+    echo "STOP: Existing STEP engine is missing or inside the checkout. Build a host-compatible version and set STEP_TO_OBJ_PATH."
+    exit 1
+  }
+else
+  echo "STOP: No persistent STEP engine configured. Build a host-compatible version and set STEP_TO_OBJ_PATH."
+  exit 1
+fi
+export STEP_TO_OBJ_PATH="$SELECTED_STEP_PATH"
+echo "Using persistent STEP engine: $STEP_TO_OBJ_PATH"
 # Prune only completed, marked backups. Never remove the active release.
 prune_backups() {
   [[ -d "$BACKUP_ROOT" ]] || return 0
@@ -144,25 +184,23 @@ echo "Building with NAVORIKA_SEO_POLICY=$NAVORIKA_SEO_POLICY"
   npm ci --include=dev --no-audit --no-fund
   npm run validate:architecture
   npm run test:i18n
+  # Match the current PM2 Asymptote configuration for the staged tests.
+  if [[ -z "${ASY_PATH:-}" ]]; then
+    value=$(pm2 jlist | node -e '
+      const app = JSON.parse(require("node:fs").readFileSync(0, "utf8")).find(a => a.name === "navorika");
+      process.stdout.write(app?.pm2_env?.ASY_PATH || "");
+    ')
+    if [[ "$value" = /* ]]; then export ASY_PATH="$value"; fi
+  fi
   if [[ "${NAVORIKA_FLAGSHIP_PREFLIGHT:-0}" == 1 ]]; then
     (
-      # Use the same CAD binaries as the live PM2 process from this detached worktree.
-      for key in STEP_TO_OBJ_PATH ASY_PATH; do
-        value=$(pm2 jlist | node -e '
-          const app = JSON.parse(require("node:fs").readFileSync(0, "utf8")).find(a => a.name === "navorika");
-          process.stdout.write(app?.pm2_env?.[process.argv[1]] || "");
-        ' "$key")
-        if [[ -n "$value" && "$value" = /* ]]; then export "$key=$value"; fi
-      done
-      if [[ -z "${STEP_TO_OBJ_PATH:-}" ]]; then
-        for candidate in "$APP/bin/step-to-obj" "$APP/src/lib/converters/step-3dpdf/native/build/step-to-obj"; do
-          if [[ -x "$candidate" ]]; then export STEP_TO_OBJ_PATH="$candidate"; break; fi
-        done
-      fi
       node --import tsx --test scripts/flagship-accuracy.test.ts scripts/coreldraw-upload-first.test.mjs
       node --import tsx --test --test-name-pattern='3D output|assertStep|extensionOf|safeOutput|job-manager' src/lib/converters/step-3dpdf/step-3dpdf.test.ts
       node --import tsx scripts/flagship-preflight.ts
     )
+  else
+    # The STEP smoke test is required even for a routine SEO-only release.
+    node --import tsx scripts/flagship-preflight.ts --step-only
   fi
   NAVORIKA_SEO_POLICY="$NAVORIKA_SEO_POLICY" NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
 )
@@ -171,6 +209,7 @@ mkdir -p "$BACKUP_ROOT"
 BACKUP=$(mktemp -d "$BACKUP_ROOT/release.XXXXXX")
 printf '%s\n' "$PREVIOUS" > "$BACKUP/previous-commit"
 printf '%s\n' "${PREV_PM2_SEO_POLICY:-__UNSET__}" > "$BACKUP/previous-seo-policy"
+printf '%s\n' "$PREV_STEP_PATH" > "$BACKUP/previous-step-path"
 mkdir -p "$BACKUP/env"
 for ENVFILE in .env .env.local .env.production .env.production.local; do
   if [ -f "$APP/$ENVFILE" ]; then
@@ -212,6 +251,9 @@ rollback() {
       export NAVORIKA_SEO_POLICY="$RESTORE_POLICY"
     fi
   fi
+  # PM2 --update-env retains omitted values. An empty value restores the
+  # old default search when the previous effective setting was absent.
+  export STEP_TO_OBJ_PATH="$(cat "$BACKUP/previous-step-path")"
   git -C "$APP" checkout -B main "$PREVIOUS"
   pm2 restart navorika --update-env
   echo "Rollback attempted. Restored commit $PREVIOUS with NAVORIKA_SEO_POLICY=${NAVORIKA_SEO_POLICY:-consolidated}. Check PM2. Backup: $BACKUP"
@@ -230,6 +272,10 @@ for PAGE in / /tools/rgb-cmyk-image-checker /fr /it /pt /es /ar /ru /de /fr/tool
   curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 2 --max-time 20 \
     -o /dev/null -w "$PAGE: HTTP %{http_code}\n" "http://127.0.0.1:$PM2_PORT$PAGE"
 done
+
+# Exercise the actual restarted server, not just a page or capability flag.
+# The validator requires embedded PRC referenced by a page.
+node --import tsx scripts/step-deploy-smoke.ts "http://127.0.0.1:$PM2_PORT"
 
 SEO_CHECK_DIR=$(mktemp -d)
 curl --fail --silent --show-error --max-time 20 "http://127.0.0.1:$PM2_PORT/sitemap.xml" -o "$SEO_CHECK_DIR/sitemap.xml"

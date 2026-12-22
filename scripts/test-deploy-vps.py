@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import unittest
 
@@ -43,22 +44,44 @@ class DeploymentTests(unittest.TestCase):
         self.pm2_state = self.root / 'pm2-current-policy.txt'
         self.pm2_state.write_text('')
 
-        self.stub('pm2', f'''
+        self.old_step = self.root / 'previous-step-engine'
+        self.new_step = self.root / 'new-step-engine'
+        for binary in [self.old_step, self.new_step]:
+            binary.write_text('#!/bin/sh\nexit 0\n')
+            binary.chmod(0o755)
+        self.step_state = self.root / 'pm2-step-path.txt'
+        self.step_state.write_text(str(self.old_step))
+        self.step_log = self.root / 'pm2-step-paths.log'
+        self.preflight_log = self.root / 'preflight-paths.log'
+        self.real_node = shutil.which('node')
+        self.stub('node', f"""
+if [[ "${{1:-}}" = --import && "${{2:-}}" = tsx ]]; then
+  case "${{3:-}}" in
+    scripts/flagship-preflight.ts)
+      printf '%s\\n' "$STEP_TO_OBJ_PATH" >> "{self.preflight_log}"
+      [[ "$TEST_FAILURE" != step_preflight ]] ;;
+    scripts/step-deploy-smoke.ts)
+      [[ "$TEST_FAILURE" != step_http ]] ;;
+    --test) true ;;
+    *) exit 90 ;;
+  esac
+else
+  exec "{self.real_node}" "$@"
+fi
+""")
+        self.stub('pm2', f"""
 if [ "${{1:-}}" = jlist ]; then
-  CURR=$(cat "{self.pm2_state}" 2>/dev/null || true)
-  if [ -n "$CURR" ]; then
-    printf '[{{"name":"navorika","pm2_env":{{"args":["start","-p","3100"],"NAVORIKA_SEO_POLICY":"%s"}}}}]\\n' "$CURR"
-  else
-    printf '%s\\n' '[{{"name":"navorika","pm2_env":{{"args":["start","-p","3100"]}}}}]'
-  fi
+  python3 -c 'import json, pathlib, sys; p = pathlib.Path(sys.argv[1]).read_text(); s = pathlib.Path(sys.argv[2]); env = dict(args=["start", "-p", "3100"]); env["NAVORIKA_SEO_POLICY"] = p; env.update(STEP_TO_OBJ_PATH=s.read_text()) if s.exists() else None; print(json.dumps([dict(name="navorika", pm2_env=env)]))' "{self.pm2_state}" "{self.step_state}"
 else
   printf "%s\\n" "$*" >> "$TEST_SERVICE_LOG"
   if [ "${{1:-}}" = restart ]; then
     printf "%s\\n" "${{NAVORIKA_SEO_POLICY:-unset}}" >> "{self.pm2_policy_log}"
     printf "%s" "${{NAVORIKA_SEO_POLICY:-}}" > "{self.pm2_state}"
+    printf "%s\\n" "${{STEP_TO_OBJ_PATH-}}" >> "{self.step_log}"
+    printf "%s" "${{STEP_TO_OBJ_PATH-}}" > "{self.step_state}"
   fi
 fi
-''')
+""")
         self.stub('nginx', '''
 printf '%s\\n' 'server_name navorika.com www.navorika.com;' '    proxy_pass http://127.0.0.1:3100;'
 ''')
@@ -136,10 +159,12 @@ elif [ "$1 $2" = "run build" ]; then
   printf new-build > .next/marker
 fi
 ''')
+        self.env.pop('STEP_TO_OBJ_PATH', None)
+        self.env.pop('NAVORIKA_FLAGSHIP_PREFLIGHT', None)
         self.env.update(PATH=str(self.bin) + os.pathsep + self.env['PATH'],
                         NAVORIKA_APP_DIR=str(self.app),
                         NAVORIKA_BACKUP_ROOT=str(self.root / 'backups'),
-                        TEST_SERVICE_LOG=str(self.log), TEST_FAILURE='')
+                        TEST_SERVICE_LOG=str(self.log), TEST_FAILURE='', NAVORIKA_MIN_FREE_GB='0')
 
     def git(self, cwd, *args):
         return subprocess.check_output(['git', *args], cwd=cwd, env=self.env,
@@ -176,6 +201,71 @@ fi
         self.assertEqual((backup / 'previous-commit').read_text().strip(), self.old)
         self.assertIn('SEO health check passed (consolidated): 149 sitemap URLs', result.stdout)
         self.assertIn('save', self.log.read_text())
+
+    def test_explicit_step_path_wins_and_is_reused_on_next_release(self):
+        result = self.deploy(extra_env={'STEP_TO_OBJ_PATH': str(self.new_step),
+                                        'NAVORIKA_FLAGSHIP_PREFLIGHT': '1'})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.preflight_log.read_text().splitlines(), [str(self.new_step)])
+        self.assertEqual(self.step_state.read_text(), str(self.new_step))
+        (self.source / 'release-source.txt').write_text('third-release')
+        self.git(self.source, 'commit', '-am', 'Third release')
+        self.target = self.git(self.source, 'rev-parse', 'HEAD')
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.preflight_log.read_text().splitlines(), [str(self.new_step)] * 2)
+
+    def test_invalid_explicit_path_does_not_fall_back(self):
+        result = self.deploy(extra_env={'STEP_TO_OBJ_PATH': str(self.root / 'missing')})
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_old_release()
+        self.assertFalse(self.log.exists() and 'stop navorika' in self.log.read_text())
+
+    def test_checked_in_or_symlinked_binary_is_rejected(self):
+        binary = self.app / 'node_modules/step-to-obj'
+        binary.write_text('#!/bin/sh\nexit 0\n')
+        binary.chmod(0o755)
+        link = self.root / 'engine-link'
+        link.symlink_to(binary)
+        result = self.deploy(extra_env={'STEP_TO_OBJ_PATH': str(link)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('outside the checkout', result.stdout)
+        self.assert_old_release()
+
+    def test_failed_step_preflight_leaves_live_release_running(self):
+        result = self.deploy('step_preflight', {'STEP_TO_OBJ_PATH': str(self.new_step)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_old_release()
+        self.assertNotIn('stop navorika', self.log.read_text())
+
+    def test_failed_live_step_conversion_rolls_back_engine(self):
+        result = self.deploy('step_http', {'STEP_TO_OBJ_PATH': str(self.new_step)})
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_old_release()
+        self.assertEqual(self.step_log.read_text().splitlines(), [str(self.new_step), str(self.old_step)])
+        self.assertEqual(self.step_state.read_text(), str(self.old_step))
+
+    def test_rollback_clears_new_path_when_previous_effective_path_unset(self):
+        self.step_state.unlink()
+        module = self.app / 'node_modules/@next/env'
+        module.mkdir(parents=True)
+        (module / 'index.js').write_text('exports.loadEnvConfig = () => {};')
+        result = self.deploy('step_http', {'STEP_TO_OBJ_PATH': str(self.new_step)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_old_release()
+        self.assertEqual(self.step_log.read_text().splitlines(), [str(self.new_step), ''])
+
+    def test_dotenv_only_previous_path_is_restored(self):
+        self.step_state.unlink()
+        module = self.app / 'node_modules/@next/env'
+        module.mkdir(parents=True)
+        (module / 'index.js').write_text(
+            'exports.loadEnvConfig = () => { process.env.STEP_TO_OBJ_PATH = ' +
+            json.dumps(str(self.old_step)) + '; };')
+        result = self.deploy('step_http', {'STEP_TO_OBJ_PATH': str(self.new_step)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_old_release()
+        self.assertEqual(self.step_log.read_text().splitlines(), [str(self.new_step), str(self.old_step)])
 
     def test_build_failure_leaves_live_release_running_and_unchanged(self):
         result = self.deploy('build')

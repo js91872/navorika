@@ -47,19 +47,37 @@ sudo apt-get update && sudo apt-get install -y \
 The native Open CASCADE executable source is maintained in Git under:
 `src/lib/converters/step-3dpdf/native/`
 
-To compile and install the production binary:
+Build on the actual Debian/Ubuntu production host (not the developer workstation).
+Do not overwrite a Git-tracked binary or change the system C++ runtime. Install
+the build prerequisites above, including `libtbb-dev` if needed. From the clean
+production checkout, fetch the reviewed release and use its pinned SHA:
 
 ```bash
-# Using the automated build script:
-npm run build:step-to-obj
-
-# Or manually using CMake:
-cmake -S src/lib/converters/step-3dpdf/native -B src/lib/converters/step-3dpdf/native/build -DCMAKE_BUILD_TYPE=Release
-cmake --build src/lib/converters/step-3dpdf/native/build --config Release -j$(nproc)
-mkdir -p bin
-cp src/lib/converters/step-3dpdf/native/build/step-to-obj bin/step-to-obj
-chmod +x bin/step-to-obj
+git fetch origin main
+TARGET=REPLACE_WITH_FULL_REVIEWED_COMMIT_SHA
+# Read the reviewed scripts into temporary files without changing live files.
+TMP=$(mktemp -d)
+git show "$TARGET:scripts/build-step-vps.sh" > "$TMP/build-step-vps.sh"
+git show "$TARGET:scripts/deploy-vps.sh" > "$TMP/deploy-vps.sh"
+STEP_TO_OBJ_PATH=$(bash "$TMP/build-step-vps.sh" "$TARGET")
+export STEP_TO_OBJ_PATH
+NAVORIKA_FLAGSHIP_PREFLIGHT=1 bash "$TMP/deploy-vps.sh" "$TARGET"
+rm -rf "$TMP"
 ```
+
+The builder tests the native flange conversion before installing an immutable
+versioned binary under `/opt/navorika/bin/`. The deployment script gives the
+explicit path priority, rejects missing or checkout-local engines (including
+symlinks), and records the prior effective path for rollback. On subsequent
+releases with unchanged native source, omit the override to reuse the external
+path already configured in PM2. Rebuild against the new revision whenever native
+source or host libraries change. Keep prior versions referenced by rollback
+backups; do not remove them during deployment. A STEP conversion is required
+before switching and through the restarted HTTP endpoint before committing the
+release. For a separate public ingress check after success, run
+`node --import tsx scripts/step-deploy-smoke.ts https://navorika.com`.
+This checks a real uploaded sample and a page-linked PRC stream, not just HTTP
+page availability.
 
 ### Production Binary Location & Resolution
 The server-side capability and execution layer searches for `step-to-obj` in the following order:
@@ -69,7 +87,7 @@ The server-side capability and execution layer searches for `step-to-obj` in the
 4. `/usr/local/bin/step-to-obj`
 5. `/usr/bin/step-to-obj`
 
-Ensure the user running the Next.js process has execute permissions (`chmod +x bin/step-to-obj`).
+The production deploy script requires an absolute, executable path outside the checkout; the fallback list remains available for development. Ensure the Next.js process can execute the versioned binary.
 
 ---
 
@@ -109,7 +127,7 @@ Add to `.env.production.local` or PM2 process configuration if custom paths are 
 MAX_CONCURRENT_CAD_JOBS=2
 
 # Optional custom binary paths (if not using standard locations):
-# STEP_TO_OBJ_PATH=/home/node/navorika/bin/step-to-obj
+# STEP_TO_OBJ_PATH=/opt/navorika/bin/step-to-obj-<reviewed-commit-sha>
 # ASY_PATH=/usr/bin/asy
 # PDFLATEX_PATH=/usr/bin/pdflatex
 # GHOSTSCRIPT_PATH=/usr/bin/gs
