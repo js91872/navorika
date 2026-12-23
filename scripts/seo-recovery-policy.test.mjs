@@ -309,3 +309,35 @@ test('Resolved OpenGraph asset replaces broken /guides/can-chatgpt-make-videos/o
   assert.match(guidePage, /\/images\/guides\/can-chatgpt-make-videos\.png/);
   assert.match(guidesHub, /\/images\/guides\/can-chatgpt-make-videos\.png/);
 });
+
+test('Public capability checks are the only API crawl exceptions', () => {
+  const rule = robots().rules.find(r => r.userAgent === '*');
+  assert.ok(rule.disallow.includes('/api/'));
+  assert.deepEqual(rule.allow.filter(path => path.startsWith('/api')), [
+    '/api/coreldraw/capabilities$',
+    '/api/step-to-3d-pdf/capabilities$',
+  ]);
+});
+
+test('English flagship tools have explicit modification dates and a homepage return conversion', () => {
+  for (const slug of ['pdf-to-cdr-converter', 'cdr-to-pdf-converter', 'cdr-viewer', 'rgb-cmyk-image-checker', 'step-to-3d-pdf-converter']) {
+    const page = consolidatedEntries.find(entry => entry.url === `${BASE}/tools/${slug}`);
+    assert.match(page?.lastModified ?? '', /^\d{4}-\d{2}-\d{2}$/, slug);
+  }
+  const home = readFileSync('src/app/(english)/page.tsx', 'utf8');
+  assert.ok(home.includes('href="/tools/cdr-to-pdf-converter"'));
+  assert.ok(!home.includes('no verified open-source native CDR writer'));
+});
+
+test('Initial PDF conversion markup explains CDR7 without enabling unverified output', async () => {
+  const { createElement } = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const mod = await import('../src/components/tools/coreldraw/CorelServerTool.tsx');
+  const Tool = typeof mod.default === 'function' ? mod.default : mod.default.default;
+  const html = renderToStaticMarkup(createElement(Tool, { config: {
+    kind: 'pdf-to-corel', inputFormats: ['pdf'], defaultOutput: 'svg',
+    outputChoices: [{ value: 'svg', label: 'SVG' }], uploadLabel: 'PDF', uploadHelp: '',
+  } }));
+  assert.match(html, /<option(?=[^>]*disabled)(?=[^>]*value="cdr")[^>]*>[^<]*Native CorelDRAW 7/);
+  assert.match(html, /<option[^>]*value="svg"[^>]*selected/);
+});

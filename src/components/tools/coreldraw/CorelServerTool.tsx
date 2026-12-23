@@ -42,6 +42,8 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
   const [pdfPassword, setPdfPassword] = useState('');
   const [stagingUiVisible, setStagingUiVisible] = useState(false);
   const [testerToken, setTesterToken] = useState('');
+  const [checkFailed, setCheckFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [capabilities, setCapabilities] = useState<CorelCapabilitiesWithExperimental | null>(null);
   const [busy, setBusy] = useState(false);
   const [progressStage, setProgressStage] = useState('');
@@ -64,6 +66,11 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
     if (testerToken.trim()) {
       headers['x-navorika-cdr-tester-token'] = testerToken.trim();
     }
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setCapabilities(null);
+      setCheckFailed(true);
+    }, 15000);
     fetch('/api/coreldraw/capabilities', {
       signal: controller.signal,
       cache: 'no-store',
@@ -73,11 +80,20 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
       .then(caps => {
         if (controller.signal.aborted) return;
         setCapabilities(caps);
+        setCheckFailed(!caps);
         if (config.kind === 'pdf-to-corel' && !picked.current && caps?.publicEnabled) setOutput('cdr');
       })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [testerToken, config.kind]);
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setCapabilities(null);
+        setCheckFailed(true);
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [testerToken, config.kind, retry]);
 
   useEffect(() => {
     return () => {
@@ -268,6 +284,11 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
             }}
             className="mt-2 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 dark:border-slate-700 dark:bg-slate-950"
           >
+            {config.kind === 'pdf-to-corel' && !showNativeCdr && (
+              <option value="cdr" disabled>
+                CDR — Native CorelDRAW 7 (.cdr) — {capabilities ? 'unavailable' : checkFailed ? 'unverified' : 'checking availability'}
+              </option>
+            )}
             {allOutputChoices.map((choice) => (
               <option
                 key={choice.value}
@@ -326,6 +347,14 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
         )}
       </div>
 
+      {config.kind === 'pdf-to-corel' && checkFailed && (
+        <p role="status">
+          Could not check native CDR availability.{' '}
+          <button type="button" className="underline" disabled={busy} onClick={() => { setCheckFailed(false); setRetry(n => n + 1); }}>
+            Retry check
+          </button>
+        </p>
+      )}
       {config.kind === 'pdf-to-corel' && capabilities && !showNativeCdr &&
         <p role="status">Native CDR is currently unavailable. Choose an import format and save as CDR in CorelDRAW.</p>}
       {output === 'cdr' && showNativeCdr && (

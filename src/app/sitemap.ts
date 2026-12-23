@@ -60,6 +60,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((path) => getRouteIndexability(path || '/').inSitemap)
     .map((path) => ({ url: `${baseUrl}${path}` }));
 
+  // Significant changes to English tools only. Never use the build date.
+  const toolUpdates = new Map([
+    ['pdf-to-cdr-converter', '2026-12-21'],
+    ['cdr-to-pdf-converter', '2026-12-21'],
+    ['cdr-viewer', '2026-12-21'],
+    ['rgb-cmyk-image-checker', '2026-12-21'],
+    ['step-to-3d-pdf-converter', '2026-12-22'],
+  ]);
+
   const toolPages = tools
     .filter(
       ({ slug }) =>
@@ -68,7 +77,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         !nonCanonicalToolSlugs.has(slug) &&
         getToolIndexability(slug).inSitemap,
     )
-    .map(({ slug }) => ({ url: `${baseUrl}/tools/${slug}` }));
+    .map(({ slug }) => {
+      const url = `${baseUrl}/tools/${slug}`;
+      const lastModified = toolUpdates.get(slug);
+      return lastModified ? { url, lastModified } : { url };
+    });
 
   const financeSuitePages = getFinanceSuiteUrls()
     .filter((path) => getRouteIndexability(path).inSitemap)

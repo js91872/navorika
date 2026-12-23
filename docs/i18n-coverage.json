@@ -22,12 +22,12 @@
     "pendingGuideTranslations": 567,
     "pendingTrustTranslations": 0,
     "candidateCounts": {
-      "jsxText": 4847,
+      "jsxText": 4852,
       "visibleAttribute": 440,
       "semanticCopy": 13382,
-      "reviewLiteral": 52559
+      "reviewLiteral": 52577
     },
-    "candidateCopyWords": 384780
+    "candidateCopyWords": 384791
   },
   "tools": [
     {
