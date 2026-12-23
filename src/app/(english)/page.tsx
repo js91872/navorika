@@ -104,7 +104,7 @@ export default function HomePage() {
     },
     {
       q: 'Do the CorelDRAW tools create native .cdr files?',
-      a: 'No. Because no verified open-source native CDR writer exists, Navorika produces clean, standards-compliant PDF, SVG, or EPS interchange files that import cleanly into CorelDRAW so you can save natively as .cdr.',
+      a: 'PDF to CDR can export supported artwork as native CDR7 when the service is available. Text becomes vector outlines. For other formats, import PDF, SVG or EPS into CorelDRAW and save as .cdr.',
     },
     {
       q: 'Are all tools free without signup?',
@@ -120,7 +120,7 @@ export default function HomePage() {
           CAD, CorelDRAW, PDF, Image &amp; File Conversion Tools
         </h1>
         <p className="text-base sm:text-lg text-[#5b5b63] dark:text-[#a1a1aa] max-w-2xl mx-auto mb-5 sm:mb-8 leading-relaxed">
-          Convert STEP CAD models to 3D PDF, prepare files for CorelDRAW, check RGB/CMYK and print bleed boxes, and process PDF, image, XML, and developer files cleanly.
+          Convert STEP models to 3D PDF or <Link href="/tools/cdr-to-pdf-converter" className="underline underline-offset-4">CDR to PDF</Link>, prepare artwork for CorelDRAW, and check image colors and print bleed.
         </p>
 
         {/* Live Search & Filter Catalogue */}
