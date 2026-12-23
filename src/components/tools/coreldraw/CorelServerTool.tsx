@@ -66,7 +66,6 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
     if (testerToken.trim()) {
       headers['x-navorika-cdr-tester-token'] = testerToken.trim();
     }
-    setCheckFailed(false);
     const timeout = window.setTimeout(() => {
       controller.abort();
       setCapabilities(null);
@@ -351,7 +350,7 @@ export default function CorelServerTool({ config }: { config: CorelServerConfig 
       {config.kind === 'pdf-to-corel' && checkFailed && (
         <p role="status">
           Could not check native CDR availability.{' '}
-          <button type="button" className="underline" disabled={busy} onClick={() => setRetry(n => n + 1)}>
+          <button type="button" className="underline" disabled={busy} onClick={() => { setCheckFailed(false); setRetry(n => n + 1); }}>
             Retry check
           </button>
         </p>
