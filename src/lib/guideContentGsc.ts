@@ -1109,7 +1109,7 @@ export const gscGuideContent: Record<string, GuideContent> = {
       },
       {
         question: "Is it safe to convert CDR files to EPS or PDF using Navorika?",
-        answer: "Yes. Navorika's vector conversion suite processes your files 100% locally in your web browser using WebAssembly. Your proprietary logos, artwork, and CAD drawings are never uploaded to any remote server or stored in the cloud.",
+        answer: "Processing depends on the selected converter and route. Some conversions use server-side processing. Review the tool’s processing notice and privacy policy before selecting confidential artwork.",
       },
     ],
     summary: "While Encapsulated PostScript (EPS) and CorelDRAW (CDR) have both played transformative roles in the development of digital prepress, their engineering architectures serve different operational requirements. EPS remains a historic single-page interchange container whose frozen 1997 PostScript specification lacks support for modern live transparency and ICC color profiles. CorelDRAW (CDR) provides an advanced, dynamic authoring environment capable of multipage publications, parametric vector manipulation, and direct hardware communication with sign-making plotters. When collaborating across modern prepress pipelines, designers should standardize on ISO PDF/X-4 as the universal bridge, reserving EPS strictly for legacy cutting plotters. Use Navorika's private, client-side WebAssembly conversion tools to bridge CDR files into standardized, press-ready formats instantly and securely.",
