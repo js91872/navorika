@@ -34,7 +34,8 @@
     "i18n:audit:write": "node --import tsx scripts/audit-i18n.mjs --write",
     "i18n:complete": "node --import tsx scripts/audit-i18n.mjs --check --require-complete",
     "test:i18n:audit": "node --import tsx --test scripts/audit-i18n.test.mjs",
-    "test:email": "node --import tsx --test src/lib/converters/email/email.test.ts"
+    "test:email": "node --import tsx --test src/lib/converters/email/email.test.ts",
+    "test:release": "npm test && npm run test:coreldraw && npm run test:step-3dpdf && npm run test:xml-word && npm run validate:guides && npm run lint:baseline && npm run build"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
