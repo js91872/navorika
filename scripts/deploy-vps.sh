@@ -202,7 +202,17 @@ echo "Building with NAVORIKA_SEO_POLICY=$NAVORIKA_SEO_POLICY"
     # The STEP smoke test is required even for a routine SEO-only release.
     node --import tsx scripts/flagship-preflight.ts --step-only
   fi
+  unset NAVORIKA_SITEMAP_DATES
+  if [[ "$NAVORIKA_SEO_POLICY" == consolidated ]]; then
+    RELEASE_DATE=$(git show -s --format=%cs HEAD)
+    NAVORIKA_SITEMAP_DATES=$(NAVORIKA_SEO_POLICY=consolidated node --import tsx scripts/sitemap-state.mjs \
+      "$APP/.next/sitemap-state.json" "$STAGE/sitemap-state.json" "$RELEASE_DATE")
+    export NAVORIKA_SITEMAP_DATES
+  fi
   NAVORIKA_SEO_POLICY="$NAVORIKA_SEO_POLICY" NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=2048 npm run build
+  if [[ "$NAVORIKA_SEO_POLICY" == consolidated ]]; then
+    mv "$STAGE/sitemap-state.json" "$STAGE/.next/sitemap-state.json"
+  fi
 )
 
 mkdir -p "$BACKUP_ROOT"
@@ -299,6 +309,16 @@ if (policy === 'legacy') {
   if (locCount < 2500) throw new Error(`Legacy sitemap count too low: ${locCount}`);
 } else {
   if (locCount !== 149) throw new Error(`Expected 149 consolidated sitemap URLs, got ${locCount}`);
+  const blocks = sitemap.match(/<url>[\s\S]*?<\/url>/g) || [];
+  if (blocks.length !== locCount) throw new Error('Malformed sitemap URL blocks');
+  const today = new Date().toISOString().slice(0, 10);
+  for (const block of blocks) {
+    const date = block.match(/<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/)?.[1];
+    if (!date || date > today || !Number.isFinite(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date || block.split('<lastmod>').length !== 2) {
+      throw new Error('Missing, invalid or duplicate sitemap lastmod');
+    }
+  }
 }
 
 const robotsTxt = fs.readFileSync(path.join(dir, 'robots.txt'), 'utf8');

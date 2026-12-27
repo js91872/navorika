@@ -341,3 +341,29 @@ test('Initial PDF conversion markup explains CDR7 without enabling unverified ou
   assert.match(html, /<option(?=[^>]*disabled)(?=[^>]*value="cdr")[^>]*>[^<]*Native CorelDRAW 7/);
   assert.match(html, /<option[^>]*value="svg"[^>]*selected/);
 });
+
+test('Consolidated sitemap has one real non-future date for every URL', async () => {
+  const { latestDate } = await import('../src/lib/seo/sitemapLastmod.ts');
+  assert.equal(consolidatedEntries.length, 149);
+  for (const { url, lastModified } of consolidatedEntries) {
+    assert.match(lastModified, /^\d{4}-\d{2}-\d{2}$/, url);
+    assert.equal(latestDate(url, lastModified), lastModified);
+  }
+  assert.equal(latestDate('/unknown'), undefined);
+  for (const date of ['2026-02-29', '2026-14-01', '2099-01-01', 'today', '']) {
+    assert.throws(() => latestDate('/test', date), /Invalid sitemap date/);
+  }
+});
+
+test('Release snapshots preserve unchanged dates and isolate translations', async () => {
+  const { snapshot } = await import('./sitemap-state.mjs');
+  const paths = ['/tools/pdf-to-cdr-converter', '/ru/tools/pdf-to-cdr-converter'];
+  const entries = paths.map(path => ({ url: BASE + path, lastModified: '2026-10-01' }));
+  const original = snapshot(entries, null, '2026-11-01', path => [path]);
+  assert.equal(original[paths[0]].date, '2026-10-01');
+  assert.deepEqual(snapshot(entries, original, '2026-11-02', path => [path]), original);
+  const changed = snapshot(entries, original, '2026-11-03', path => path === paths[0] ? ['edited'] : [path]);
+  assert.equal(changed[paths[0]].date, '2026-11-03');
+  assert.deepEqual(changed[paths[1]], original[paths[1]]);
+  assert.deepEqual(snapshot(entries, changed, '2026-11-04', path => path === paths[0] ? ['edited'] : [path]), changed);
+});
