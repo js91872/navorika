@@ -356,7 +356,7 @@ test('Consolidated sitemap has one real non-future date for every URL', async ()
 });
 
 test('Release snapshots preserve unchanged dates and isolate translations', async () => {
-  const { snapshot } = await import('./sitemap-state.cjs');
+  const { snapshot } = await import('./sitemap-state.mjs');
   const paths = ['/tools/pdf-to-cdr-converter', '/ru/tools/pdf-to-cdr-converter'];
   const entries = paths.map(path => ({ url: BASE + path, lastModified: '2026-10-01' }));
   const original = snapshot(entries, null, '2026-11-01', path => [path]);

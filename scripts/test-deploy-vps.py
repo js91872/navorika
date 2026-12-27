@@ -57,7 +57,7 @@ class DeploymentTests(unittest.TestCase):
         self.stub('node', f"""
 if [[ "${{1:-}}" = --import && "${{2:-}}" = tsx ]]; then
   case "${{3:-}}" in
-    scripts/sitemap-state.cjs)
+    scripts/sitemap-state.mjs)
       printf '{{}}' > "$5"
       printf '{{}}' ;;
     scripts/flagship-preflight.ts)

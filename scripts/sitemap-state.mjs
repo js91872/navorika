@@ -1,9 +1,15 @@
 // Run in the staged worktree. The previous release is read-only, and rollback
 // restores the old snapshot together with its .next directory.
-const { createHash } = require('node:crypto');
-const { existsSync, readFileSync, readdirSync, writeFileSync } = require('node:fs');
-const ts = require('typescript');
-const { latestDate } = require('../src/lib/seo/sitemapLastmod.ts');
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { latestDate } from '../src/lib/seo/sitemapLastmod.ts';
+import sitemapModule from '../src/app/sitemap.ts';
+import { tools, categories } from '../src/data/registry.ts';
+import { toolkits } from '../src/data/taxonomy.ts';
+import { getGuideContent } from '../src/lib/guideContent.ts';
+import { guidesMetadata } from '../src/lib/guidesMetadata.ts';
 
 const cache = new Map();
 function source(file) {
@@ -18,7 +24,7 @@ function source(file) {
   return cache.get(file);
 }
 
-function snapshot(entries, previous, release, inputs) {
+export function snapshot(entries, previous, release, inputs) {
   const pages = {};
   for (const { url, lastModified } of entries) {
     const path = new URL(url).pathname;
@@ -34,14 +40,14 @@ function snapshot(entries, previous, release, inputs) {
 
 async function run() {
   const [prior, output, release] = process.argv.slice(2);
-  const sitemap = require('../src/app/sitemap.ts').default;
-  const { tools, categories } = require('../src/data/registry.ts');
-  const { toolkits } = require('../src/data/taxonomy.ts');
-  const { getGuideContent } = require('../src/lib/guideContent.ts');
-  const { guidesMetadata } = require('../src/lib/guidesMetadata.ts');
-  const content = Object.assign({}, ...readdirSync('src/data/tool-pages')
-    .filter(name => name.endsWith('.ts') && !name.endsWith('.test.ts'))
-    .flatMap(name => Object.values(require('../src/data/tool-pages/' + name))));
+  const sitemap = typeof sitemapModule === 'function' ? sitemapModule : sitemapModule.default;
+  const content = {};
+  for (const name of readdirSync('src/data/tool-pages')) {
+    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue;
+    const data = await import('../src/data/tool-pages/' + name);
+    Object.assign(content, ...Object.values(data.default ?? data));
+  }
+  const dictionaries = new Map();
   const entries = await sitemap();
   const paths = new Set(entries.map(entry => new URL(entry.url).pathname));
   const visible = tools.filter(tool => paths.has('/tools/' + tool.slug));
@@ -49,7 +55,10 @@ async function run() {
   const pages = snapshot(entries, previous, release, path => {
     const [, section, slug, translated] = path.split('/');
     if (slug === 'tools' && translated && /^[a-z]{2}$/.test(section)) {
-      return [require('../src/lib/i18n/dictionaries/' + section + '.json').tools[translated],
+      if (!dictionaries.has(section)) {
+        dictionaries.set(section, JSON.parse(readFileSync('src/lib/i18n/dictionaries/' + section + '.json', 'utf8')));
+      }
+      return [dictionaries.get(section).tools[translated],
         engine(translated)];
     }
     const file = 'src/app/(english)' + (path === '/' ? '' : path) + '/page.tsx';
@@ -81,5 +90,4 @@ function engine(slug) {
   return null;
 }
 
-module.exports = { snapshot };
-if (require.main === module) run().catch(error => { console.error(error); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run().catch(error => { console.error(error); process.exitCode = 1; });

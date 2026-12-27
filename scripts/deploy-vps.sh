@@ -205,7 +205,7 @@ echo "Building with NAVORIKA_SEO_POLICY=$NAVORIKA_SEO_POLICY"
   unset NAVORIKA_SITEMAP_DATES
   if [[ "$NAVORIKA_SEO_POLICY" == consolidated ]]; then
     RELEASE_DATE=$(git show -s --format=%cs HEAD)
-    NAVORIKA_SITEMAP_DATES=$(NAVORIKA_SEO_POLICY=consolidated node --import tsx scripts/sitemap-state.cjs \
+    NAVORIKA_SITEMAP_DATES=$(NAVORIKA_SEO_POLICY=consolidated node --import tsx scripts/sitemap-state.mjs \
       "$APP/.next/sitemap-state.json" "$STAGE/sitemap-state.json" "$RELEASE_DATE")
     export NAVORIKA_SITEMAP_DATES
   fi
