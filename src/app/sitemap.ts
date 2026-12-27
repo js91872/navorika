@@ -1,3 +1,5 @@
+import { latestDate } from '@/lib/seo/sitemapLastmod';
+import releases from '@/lib/seo/sitemapDates.json';
 import {
   locales,
   localizedPath,
@@ -60,15 +62,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((path) => getRouteIndexability(path || '/').inSitemap)
     .map((path) => ({ url: `${baseUrl}${path}` }));
 
-  // Significant changes to English tools only. Never use the build date.
-  const toolUpdates = new Map([
-    ['pdf-to-cdr-converter', '2026-12-21'],
-    ['cdr-to-pdf-converter', '2026-12-21'],
-    ['cdr-viewer', '2026-12-21'],
-    ['rgb-cmyk-image-checker', '2026-12-21'],
-    ['step-to-3d-pdf-converter', '2026-12-22'],
-  ]);
-
   const toolPages = tools
     .filter(
       ({ slug }) =>
@@ -77,11 +70,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         !nonCanonicalToolSlugs.has(slug) &&
         getToolIndexability(slug).inSitemap,
     )
-    .map(({ slug }) => {
-      const url = `${baseUrl}/tools/${slug}`;
-      const lastModified = toolUpdates.get(slug);
-      return lastModified ? { url, lastModified } : { url };
-    });
+    .map(({ slug }) => ({ url: `${baseUrl}/tools/${slug}` }));
 
   const financeSuitePages = getFinanceSuiteUrls()
     .filter((path) => getRouteIndexability(path).inSitemap)
@@ -95,10 +84,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getGuideIndexability(slug).inSitemap
       ? {
           url: `${baseUrl}/guides/${slug}`,
-          lastModified: new Date(dateModified),
+          lastModified: dateModified,
         }
       : null
-  ).filter((entry): entry is { url: string; lastModified: Date } => entry !== null);
+  ).filter((entry): entry is { url: string; lastModified: string } => entry !== null);
 
   const toolkitPages = toolkits
     .filter(({ slug }) => getRouteIndexability(`/toolkits/${slug}`).inSitemap)
@@ -136,7 +125,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const languages = getIndexablePublicPageAlternates('/guides/webp-to-png-guide');
       return {
         url: `${baseUrl}/${locale}/guides/webp-to-png-guide`,
-        lastModified: new Date('2026-11-13'),
+        lastModified: '2026-11-13',
         ...(languages ? { alternates: { languages } } : {}),
       };
     });
@@ -179,5 +168,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const page of [...englishPages, ...localizedPages, ...localizedGuidePages]) {
     uniquePages.set(page.url, page);
   }
-  return [...uniquePages.values()];
+  const overrides: Record<string, string> = JSON.parse(process.env.NAVORIKA_SITEMAP_DATES || '{}');
+  const history: Record<string, string> = releases;
+  return [...uniquePages.values()].map((page) => {
+    const path = new URL(page.url).pathname;
+    const lastModified = latestDate(path, history[path], page.lastModified, overrides[path]);
+    return lastModified ? { ...page, lastModified } : page;
+  });
 }

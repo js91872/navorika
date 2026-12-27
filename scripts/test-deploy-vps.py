@@ -57,6 +57,9 @@ class DeploymentTests(unittest.TestCase):
         self.stub('node', f"""
 if [[ "${{1:-}}" = --import && "${{2:-}}" = tsx ]]; then
   case "${{3:-}}" in
+    scripts/sitemap-state.cjs)
+      printf '{{}}' > "$5"
+      printf '{{}}' ;;
     scripts/flagship-preflight.ts)
       printf '%s\\n' "$STEP_TO_OBJ_PATH" >> "{self.preflight_log}"
       [[ "$TEST_FAILURE" != step_preflight ]] ;;
@@ -113,7 +116,9 @@ case "$URL" in
     COUNT=149
     if [ "$POLICY" = legacy ]; then COUNT=2754; fi
     if [ "$TEST_FAILURE" = seo_sitemap ]; then COUNT=2754; fi
-    BODY=$(awk -v n="$COUNT" 'BEGIN { for (i=1; i<=n; i++) printf "<loc>https://navorika.com/u/%d</loc>", i }')
+    DATE=2026-08-15
+    if [ "$TEST_FAILURE" = seo_date ]; then DATE=2099-02-31; fi
+    BODY=$(awk -v n="$COUNT" -v date="$DATE" 'BEGIN { for (i=1; i<=n; i++) printf "<url><loc>https://navorika.com/u/%d</loc><lastmod>%s</lastmod></url>", i, date }')
     ;;
   */robots.txt)
     if [ "$TEST_FAILURE" = seo_robots_txt ]; then
@@ -195,6 +200,7 @@ fi
         self.assertEqual(self.git(self.app, 'rev-parse', 'HEAD'), self.target)
         self.assertEqual((self.app / '.next/marker').read_text(), 'new-build')
         self.assertEqual((self.app / 'node_modules/marker').read_text(), 'new-deps')
+        self.assertTrue((self.app / '.next/sitemap-state.json').is_file())
         backup, = (self.root / 'backups').glob('release.*')
         self.assertEqual((backup / '.next/marker').read_text(), 'old-build')
         self.assertEqual((backup / 'node_modules/marker').read_text(), 'old-deps')
@@ -287,7 +293,7 @@ fi
 
     def test_failed_seo_health_check_triggers_automatic_rollback(self):
         self.pm2_state.write_text('consolidated')
-        for mode in ['seo_sitemap', 'seo_home_noindex', 'seo_xrobots', 'seo_robots_txt', 'seo_bmr_index']:
+        for mode in ['seo_sitemap', 'seo_date', 'seo_home_noindex', 'seo_xrobots', 'seo_robots_txt', 'seo_bmr_index']:
             with self.subTest(mode=mode):
                 self.setUp()
                 self.pm2_state.write_text('legacy')
